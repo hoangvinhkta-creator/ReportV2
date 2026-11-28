@@ -45,28 +45,36 @@
   /* Ô "Đã kiểm tra" (29/11/2026): gửi khoá dòng + hai con số đang thấy;
      Engine quyết dòng nào ẩn ở các lượt sau. */
   function nutDaKiem(r) {
-    const n = el("button", "nutNho", "✓ Đã kiểm tra");
-    n.type = "button";
-    n.title = "Ẩn dòng này khỏi các báo cáo sau — hiện lại nếu giá nhập hoặc doanh số của dòng đổi";
-    n.addEventListener("click", async () => {
-      n.disabled = true;
+    const nhan = el("label");
+    const o = el("input");
+    o.type = "checkbox";
+    o.title = "Đã kiểm tra: ẩn dòng này khỏi các báo cáo sau (hiện lại nếu giá nhập hoặc doanh số của dòng đổi). Bỏ tích để hiện lại.";
+    const chu = el("span", null, "Đã xem");
+    nhan.appendChild(o); nhan.appendChild(chu);
+    o.addEventListener("change", async () => {
+      const bat = o.checked;
+      o.disabled = true;
       try {
         const user = firebase.auth().currentUser;
         const token = await user.getIdToken();
         const res = await fetch("/api/phan-tich/da-kiem", { method: "POST", cache: "no-store",
           headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-          body: JSON.stringify({ ky: kyDangXem, khoa: r.khoa, gia_nhap: r.gia_nhap, tong_ban: r.tong_ban }) });
+          body: JSON.stringify(bat ? { ky: kyDangXem, khoa: r.khoa, gia_nhap: r.gia_nhap, tong_ban: r.tong_ban }
+            : { ky: kyDangXem, khoa: r.khoa, bo: true }) });
         if (!res.ok) throw new Error("HTTP " + res.status);
-        const tr = n.closest("tr");
-        if (tr) tr.classList.add("daKiem");
-        n.textContent = "Đã ẩn";
+        const tr = o.closest("tr");
+        if (tr) tr.classList.toggle("daKiem", bat);
+        chu.textContent = "Đã xem";
       } catch (e) {
-        n.disabled = false;
-        n.textContent = "Lỗi — thử lại";
+        o.checked = !bat;
+        chu.textContent = "Lỗi, thử lại";
+      } finally {
+        o.disabled = false;
       }
     });
-    return n;
+    return nhan;
   }
+
 
   /* ---------- mảnh vẽ ---------- */
 
@@ -83,14 +91,15 @@
     const cuon = el("div", "cuonNgang");
     const t = el("table", "bangNho");
     const tr = el("tr");
-    for (const [ten, , so] of cot) tr.appendChild(el("th", so ? "oSo" : null, ten));
+    const lopO = (so) => (so === "kiem" ? "oKiem" : so ? "oSo" : null);
+    for (const [ten, , so] of cot) tr.appendChild(el("th", lopO(so), ten));
     const th = el("thead"); th.appendChild(tr); t.appendChild(th);
     const tb = el("tbody");
     for (const r of ds) {
       const h = el("tr", lop ? lop(r) : null);
       for (const [, lay, so] of cot) {
         const v = lay(r);
-        const td = el("td", so ? "oSo" : null, v instanceof Node ? null : v);
+        const td = el("td", lopO(so), v instanceof Node ? null : v);
         if (v instanceof Node) td.appendChild(v);
         h.appendChild(td);
       }
@@ -111,6 +120,9 @@
     cha.appendChild(o);
   }
 
+  /* Cột ô tích đứng ĐẦU hàng (29/11/2026): người đọc từ trái sang, tích ngay
+     chỗ mắt đang nhìn, không phải kéo ngang tìm nút cuối bảng. */
+  const COT_KIEM = ["Đã xem", (r) => (r.khoa ? nutDaKiem(r) : ""), "kiem"];
   const NGUON = { "misa-mua": "giá mua MISA", "sua-tay": "sửa tay", "ton-kho": "tồn kho", "tracking": "bảng giá" };
   const LOAI = { "ban-lo": "Bán dưới giá nhập", "qua-tang-0d": "Quà tặng 0đ", "tra-lai": "Hàng trả lại" };
   const giaNhap = (r) => nghin(r.gia_nhap) + (r.nguon_gia ? " (" + (NGUON[r.nguon_gia] || r.nguon_gia) + ")" : "");
@@ -199,10 +211,9 @@
       + (am.chiet_khau && am.chiet_khau.so_dong ? " · Chiết khấu gộp (không phải mã hàng): " + am.chiet_khau.so_dong + " dòng, " + nghin(am.chiet_khau.tien) : "")
       + (d.da_an && d.da_an.dong_am ? " · Đang ẩn " + d.da_an.dong_am + " dòng đã kiểm tra." : ""));
     bang(kAm, [
-      ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
+      COT_KIEM, ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
       ["SL", (r) => r.sl, 1], ["Giá bán", (r) => nghin(r.gia_ban), 1], ["Giá nhập", giaNhap, 1],
       ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Loại", (r) => LOAI[r.loai] || r.loai],
-      ["", (r) => (r.khoa ? nutDaKiem(r) : "")],
     ], am.dong_am || [], (r) => (r.loai === "ban-lo" ? "hangCham" : null));
 
     /* Cờ 2 — tỉ suất cao bất thường */
@@ -212,12 +223,11 @@
       + " × hệ số quy đổi của dòng (Nội thành 2%, gia dụng 8%, Tín Phát 7,5%, line khác 5,5%); riêng Shopee: chỉ khi tỉ suất vượt 20%. Lãi dày bất thường thường là giá nhập sai."
       + (d.da_an && d.da_an.ty_suat_cao ? " Đang ẩn " + d.da_an.ty_suat_cao + " dòng đã kiểm tra." : ""));
     bang(kCao, [
-      ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
+      COT_KIEM, ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
       ["Giá bán", (r) => nghin(r.gia_ban), 1], ["Giá nhập", giaNhap, 1],
       ["Tỉ suất / ngưỡng", (r) => pt(r.ty_suat_pt) + " / " + pt(r.nguong_pt), 1], ["Lãi vượt", (r) => nghin(r.lai_vuot), 1],
       ["Ghi chú", (r) => (r.don_co_chiet_khau ? "đơn có chiết khấu, tỉ suất cả đơn " + pt(r.ty_suat_don_pt) : "")
         + (r.da_sua_tay ? (r.don_co_chiet_khau ? " · " : "") + "giá đã sửa tay" : "")],
-      ["", (r) => (r.khoa ? nutDaKiem(r) : "")],
     ], am.ty_suat_cao || []);
 
     /* Nhân viên */
