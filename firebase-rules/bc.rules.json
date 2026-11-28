@@ -23,6 +23,14 @@
     "backup": {
       ".read": false,
       ".write": false
+    },
+    "mua": {
+      ".read": false,
+      ".write": false
+    },
+    "gia-mua": {
+      ".read": false,
+      ".write": false
     }
   }
 }

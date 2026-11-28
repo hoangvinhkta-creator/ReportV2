@@ -454,8 +454,9 @@ console.log('\n10b) Bảng dịch lý do — vẫn phải phủ đủ, chúng c�
     const khoi = cat(JS, new RegExp('const ' + ten + ' = \\{[\\s\\S]*?\\n  \\};'));
     return [...khoi.matchAll(/^\s*"?([A-Za-z_-]+)"?\s*:/gm)].map((m) => m[1]).sort();
   };
+  /* Cộng hai lý do nội bộ của BTL (luật 28/11/2026, `btl.mjs`). */
   const DU = ['INVALID_PRODUCT_CODE', 'NO_DATA', 'OUT_OF_STOCK',
-    'SOURCE_UNAVAILABLE', 'chua-co-ma'];
+    'SOURCE_UNAVAILABLE', 'btl-chua-ro-don-goc', 'btl-chua-ro-tien', 'chua-co-ma'];
   ok('bảng dịch cho tooltip phủ đủ mọi lý do', doc2('LY_DO_GIA'), DU);
   ok('bảng dịch NGẮN cho băng tổng cũng vậy', doc2('LY_DO_GIA_NGAN'), DU);
   /* Hai bản chứ không một, có chủ đích: bản tooltip là một câu đứng sau

@@ -27,13 +27,17 @@
  *   phan_loai  tên hàng KHÔNG có mã (người đã bấm "bỏ qua") mà còn thiếu
  *              hãng hoặc ngành — gom theo TÊN
  *   gia_nhap   từng DÒNG có mã mà giá nhập chưa ổn: lệch với CRM, sổ thiếu
- *              mà CRM có, hoặc cả hai đều thiếu — quyết định về một dòng
+ *              mà CRM có, hoặc cả hai đều thiếu — quyết định về một dòng.
+ *              Thêm 28/11/2026: dòng BÁN TRẢ LẠI không tìm được đơn gốc
+ *              (`loai: "btl"`) — cần giá nhập của đơn gốc để trừ đúng phần
+ *              lãi; gợi ý giá mua MISA gần nhất trước ngày trả (`btl.mjs`).
  *
  * Không nhóm nào chứa tên, SĐT, địa chỉ khách: bảng đơn đầu vào có, đầu ra
  * thì không (CLAUDE.md — `bc/khach` đóng với mọi vai).
  */
 import { catTu, quyAlias, cachVietMa, khoaTenHang } from "./khop-ma.mjs";
 import { mucPhanLoai } from "./phan-loai.mjs";
+import { chiMucGiaMua, timGiaMua } from "./so-mua.mjs";
 
 const laObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -185,6 +189,7 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
   const giuGia = laObj(tc.giu_gia) ? tc.giu_gia : {};
   const chiMuc = dungChiMucGoiY(nguon);
   const muc = mucPhanLoai(nguon);
+  const chiMucMua = laObj(tc.gia_mua_gon) ? chiMucGiaMua(tc.gia_mua_gon, nguon) : null;
   const ngoaiPhamViGia = !!(bang && bang.tom_tat_ma && bang.tom_tat_ma.ngoai_pham_vi_gia_von);
 
   const ganMa = new Map(), phanLoai = new Map(), giaNhap = [];
@@ -217,7 +222,22 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
           continue;
         }
 
-        /* Dòng dính bán trả lại đã về 0 — không còn giá nhập nào để mà đòi. */
+        /* BÁN TRẢ LẠI không tìm được đơn gốc (luật 28/11/2026): doanh số đã
+           trừ, lợi nhuận chờ người cho giá nhập của đơn gốc. */
+        if (d.la_btl && d.btl_can_gia_goc && (d.gia_nhap === null || d.gia_nhap === undefined) && d.khoa) {
+          const r = chiMucMua ? timGiaMua(chiMucMua,
+            { khoaTen: d.khoa_ten || khoaTenHang(d.ma_san_pham), ma: d.ma_bang_gia }, ng.ngay) : null;
+          giaNhap.push({
+            khoa: d.khoa, so_ct: don.so_ct, ngay: ng.ngay, line: don.line || null,
+            ten: d.ma_san_pham, ma_hien: d.ma_hien || d.ma_bang_gia,
+            sl: Number(d.so_luong) || 0, tong_ban: Number(d.tong_ban) || 0,
+            loai: "btl", gia_so: null, gia_crm: null,
+            goi_y: r ? { gia: r.gia, ngay: r.ngay, ncc: r.ncc } : null,
+          });
+          continue;
+        }
+        /* Đơn gốc đã bị trả, dòng BTL đã có giá, hay BTL không rõ tiền —
+           không còn giá nhập nào để mà đòi ở đây. */
         if (d.btl_thong_bao || d.btl_trang_thai || !d.khoa) continue;
         const c = d.crm && d.crm.gia_nhap;
         const giaSo = tien(d.gia_nhap);
@@ -255,10 +275,10 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
      giá xếp theo doanh số của nó. */
   const nang = (x) => (x.loai === "lech"
     ? Math.abs((x.gia_so || 0) - (x.gia_crm || 0)) * (x.sl || 1)
-    : x.tong_ban);
+    : Math.abs(x.tong_ban));
   giaNhap.sort((a, b) => nang(b) - nang(a) || (a.so_ct < b.so_ct ? -1 : 1));
 
-  const tong = (ds) => ds.reduce((s, x) => s + (Number(x.doanh_so ?? x.tong_ban) || 0), 0);
+  const tong = (ds) => ds.reduce((s, x) => s + Math.abs(Number(x.doanh_so ?? x.tong_ban) || 0), 0);
   return {
     ky: tc.ky || null,
     gan_ma, phan_loai, gia_nhap: giaNhap,
@@ -269,6 +289,7 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
       phan_loai_co_goi_y: phan_loai.filter((x) => x.goi_y.hang || x.goi_y.nganh).length,
       gia_nhap: giaNhap.length,
       gia_nhap_lech: giaNhap.filter((x) => x.loai === "lech").length,
+      gia_nhap_btl: giaNhap.filter((x) => x.loai === "btl").length,
       tong: gan_ma.length + phan_loai.length + giaNhap.length,
       doanh_so_anh_huong: Math.round(tong(gan_ma) + tong(phan_loai) + tong(giaNhap)),
     },

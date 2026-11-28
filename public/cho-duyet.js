@@ -194,11 +194,24 @@
     muc.appendChild(el("div", "viDu",
       `${x.so_ct} · ${ngayVN(x.ngay)} · ${x.line || "—"} · mã ${x.ma_hien || "—"}`));
     const so = el("div", "soSanhGia");
-    so.appendChild(el("span", null, "Sổ: " + (x.gia_so === null ? "chưa có giá" : dong(x.gia_so))));
-    so.appendChild(el("span", null, "CRM: " + (x.gia_crm === null ? "không có" : dong(x.gia_crm))));
-    if (x.ly_do) so.appendChild(el("span", "viDu", "(" + x.ly_do + ")"));
+    if (x.loai === "btl") {
+      so.appendChild(el("span", null, "Hàng trả lại " + dong(Math.abs(x.tong_ban))
+        + " — không tìm thấy đơn gốc trong tháng. Cho giá nhập của đơn gốc để trừ đúng phần lãi."));
+    } else {
+      so.appendChild(el("span", null, "Sổ: " + (x.gia_so === null ? "chưa có giá" : dong(x.gia_so))));
+      so.appendChild(el("span", null, "CRM: " + (x.gia_crm === null ? "không có" : dong(x.gia_crm))));
+      if (x.ly_do) so.appendChild(el("span", "viDu", "(" + x.ly_do + ")"));
+    }
     muc.appendChild(so);
     const hang = el("div", "hangNut");
+    if (x.loai === "btl" && x.goi_y) {
+      const nut = el("button", "nutDuyet chinh",
+        "✓ Giá mua MISA " + ngayVN(x.goi_y.ngay) + ": " + dong(x.goi_y.gia));
+      nut.type = "button";
+      nut.title = x.goi_y.ncc || "";
+      nut.addEventListener("click", () => bam(nut, muc, () => luuGia(muc, x, x.goi_y.gia)).catch(() => {}));
+      hang.appendChild(nut);
+    }
     if (x.gia_crm !== null) {
       const nut = el("button", "nutDuyet chinh", "✓ Lấy giá CRM");
       nut.type = "button";

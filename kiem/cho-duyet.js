@@ -135,6 +135,22 @@ const GOC = path.resolve(__dirname, '..');
        C.hangChoDuyet(ngoai, NGUON, {}).gia_nhap.some((x) => x.loai === 'thieu'), false);
   }
 
+  console.log('\nD2) Hàng trả lại không rõ đơn gốc → chờ giá nhập đơn gốc, gợi ý giá mua MISA');
+  {
+    const M = await import('file://' + path.join(GOC, 'engine/src/so-mua.mjs'));
+    const gon = { [K.khoaTenHang('Tivi TCL 65C6K')]: { t: 'Tivi TCL 65C6K', m: [[20261020, 8200000, 'Việt Hàn']] } };
+    const btl = dongTho('Tivi TCL 65C6K', { khoa: 'BTL7|65C6K|0', ma_bang_gia: '65C6K', la_btl: true,
+      btl_trang_thai: 'khong-khop', btl_can_gia_goc: true, so_luong: -1, tong_ban: -9000000 });
+    const b = { tom_tat_ma: { ngoai_pham_vi_gia_von: false },
+      ngay: [{ ngay: '2026-11-15', don: [{ so_ct: 'BTL7', line: 'Shopee', dong: [btl] }] }] };
+    const kqB = C.hangChoDuyet(b, NGUON, { ky: '2026-11', gia_mua_gon: gon });
+    const x = kqB.gia_nhap.find((y) => y.so_ct === 'BTL7');
+    ok('dòng BTL vào nhóm giá nhập, loại "btl"', x && x.loai, 'btl');
+    ok('gợi ý giá mua MISA gần nhất trước ngày trả', x && x.goi_y && x.goi_y.gia, 8200000);
+    ok('đếm riêng', kqB.dem.gia_nhap_btl, 1);
+    void M;
+  }
+
   console.log('\nE) Không rò dữ liệu khách');
   {
     const s = JSON.stringify(kq);

@@ -14,7 +14,7 @@ import {
   khoaTenHang, khopMaChoBangDon, dienGiaNhap, kyCoGiaVon, maCanGiaVon, cachVietMa,
 } from "./khop-ma.mjs";
 import { apDungSuaTay, tinhTruDaXoa, truVaoCayKy } from "./sua-tay.mjs";
-import { ghepBTL, apDungBTL } from "./btl.mjs";
+import { ghepBTL, apDungBTL, ganNguoiBanGocBTL } from "./btl.mjs";
 import { apDungKpi, hanhKpi, kiemBangKpi, BANG_KPI_HAT_GIONG } from "./kpi.mjs";
 import { apDungBonus, LY_DO_BONUS } from "./bonus.mjs";
 import { dungKhoiSheet, COT_NGAY, COT_TIEN, HANG_DAU } from "./day-sheet.mjs";
@@ -27,10 +27,11 @@ import { coCauNganhHang } from "./co-cau.mjs";
 import { mucPhanLoai, apPhanLoaiTay } from "./phan-loai.mjs";
 import { keHoachCrm, doiChieuCrm } from "./doi-chieu-crm.mjs";
 import { hangChoDuyet } from "./cho-duyet.mjs";
+import { xuLySoMua, dungGiaMuaGon, chiMucGiaMua, dienGiaMua, kiemPhuSongMuaCaLuot } from "./so-mua.mjs";
 
 /** Số phiên bản nghiệp vụ Engine — Gateway ghi vào nhật ký cùng mỗi kết quả
  *  khi có nghiệp vụ thật; P1 dùng nó chỉ để chứng minh dây đã nối. */
-const PHIEN_BAN = "0.18.0-cho-duyet";
+const PHIEN_BAN = "0.19.0-gia-mua-btl";
 
 export default class extends WorkerEntrypoint {
   /* Worker nào cũng có fetch(). Của Engine thì luôn 404 — lớp chặn CUỐI,
@@ -50,6 +51,23 @@ export default class extends WorkerEntrypoint {
    *  lên thành "Tracking không có hãng nào" (CLAUDE.md). */
   async mucPhanLoai(nguonTracking) {
     return mucPhanLoai(nguonTracking);
+  }
+
+  /** Sổ chi tiết mua hàng (ma trận ô) → cây theo kỳ. Ném khi sai bố cục.
+   *  Xem `so-mua.mjs`. ĐẶT TRƯỚC lượt Gateway gọi (bẫy số 4). */
+  async xuLySoMua(bang) {
+    return xuLySoMua(bang);
+  }
+
+  /** Luật phủ sóng của lượt nạp sổ mua: danh sách kỳ vi phạm, rỗng là
+   *  được ghi. Luật ở Engine, Gateway chỉ hỏi (LUẬT SỐ 1). */
+  async kiemPhuSongMua(cayCu, kyMoi) {
+    return kiemPhuSongMuaCaLuot(cayCu, kyMoi);
+  }
+
+  /** Toàn bộ `bc/mua` → bản gọn `bc/gia-mua` cho lượt dựng bảng đơn. */
+  async dungGiaMuaGon(cayMua) {
+    return dungGiaMuaGon(cayMua);
   }
 
   /** Hàng chờ duyệt của một kỳ: tên hàng chờ gán mã (kèm gợi ý), tên chờ
@@ -194,9 +212,14 @@ export default class extends WorkerEntrypoint {
   async dungBangDonKemMa(dongCuaKy, khachCuaKy, bangLine, lineMuonXem, nguonTracking,
                          ky, minNgay, quyetDinh, bangKpi, giaDung, doanhSoLineKyTruoc,
                          bangCong, quyetDinhBonus, doanhSoLineNamTruoc, mtd,
-                         quyetDinhPhanLoai) {
+                         quyetDinhPhanLoai, giaMuaGon) {
+    /* Ghép BTL TRƯỚC khi dựng: dòng trả lại phải nằm ở line của người BÁN
+       GỐC (`ganNguoiBanGocBTL`, luật 28/11/2026), mà line được xếp ngay lúc
+       dựng bảng. Phép ghép vẫn chạy trên TOÀN kỳ như trước. */
+    const ghep = ghepBTL(dongCuaKy, khachCuaKy);
     const bang = khopMaChoBangDon(
-      dungBangDon(dongCuaKy, khachCuaKy, bangLine, lineMuonXem), nguonTracking, ky);
+      dungBangDon(ganNguoiBanGocBTL(dongCuaKy, ghep), khachCuaKy, bangLine, lineMuonXem),
+      nguonTracking, ky);
     /* PHÂN LOẠI TAY chạy NGAY SAU khớp mã, và chỉ chạm dòng KHÔNG có mã —
        mã bảng giá luôn thắng (`phan-loai.mjs`). Đặt ở đây chứ không sau cùng
        vì nó chỉ điền hai cái NHÃN, không đụng một con số nào: mọi lớp phía
@@ -207,7 +230,7 @@ export default class extends WorkerEntrypoint {
        mà giá vốn thì nhân với số lượng. Phép ghép tự chạy trên TOÀN kỳ
        (`dongCuaKy`, chưa lọc line) để tab line nào cũng ra cùng một kết quả —
        xem `btl.mjs`. */
-    apDungBTL(bang, ghepBTL(dongCuaKy, khachCuaKy));
+    apDungBTL(bang, ghep);
     /* Giá vốn chỉ có nghĩa sau khi đã khớp mã, nên hai việc đi liền trong một
        lượt. `minNgay` vắng mặt (Gateway chưa lấy được) thì bỏ qua — cột Giá
        nhập ở lại "—", KHÔNG thành 0.
@@ -224,6 +247,11 @@ export default class extends WorkerEntrypoint {
        nghiệp vụ (LUẬT SỐ 1), và để Gateway tự quyết là dựng bản thứ hai của
        nó. */
     if (minNgay && kyCoGiaVon(ky)) dienGiaNhap(bang, minNgay);
+    /* GIÁ MUA MISA lấp chỗ Tracking không có giá (chủ dự án chốt 28/11/2026,
+       `so-mua.mjs`). Cùng cổng kỳ với `dienGiaNhap`: kỳ trước mốc giá vốn vẫn
+       để trống như cũ. TRƯỚC sửa tay, để người vẫn thắng. `giaMuaGon` đứng
+       CUỐI danh sách tham số — bẫy số 4: Gateway cũ không truyền thì bỏ qua. */
+    if (giaMuaGon && kyCoGiaVon(ky)) dienGiaMua(bang, chiMucGiaMua(giaMuaGon, nguonTracking));
     /* SỬA TAY LÀ LỚP CUỐI. Nó phải thắng mọi con số máy vừa tính ra — chủ dự
        án chốt "sửa tay luôn thắng". Chạy trước `dienGiaNhap` thì lượt điền tự
        động sẽ đè ngược lại chính quyết định của người. */
@@ -259,9 +287,10 @@ export default class extends WorkerEntrypoint {
                           quyetDinhPhanLoai) {
     /* BTL chạy ở CẢ đường này: nó là luật đọc SỔ, không phụ thuộc bảng giá
        Tracking. Kỳ ngoài phạm vi khớp mã vẫn phải trừ đúng một lượt trả hàng. */
+    const ghep = ghepBTL(dongCuaKy, khachCuaKy);
     const bang = apDungBTL(
-      dungBangDon(dongCuaKy, khachCuaKy, bangLine, lineMuonXem),
-      ghepBTL(dongCuaKy, khachCuaKy));
+      dungBangDon(ganNguoiBanGocBTL(dongCuaKy, ghep), khachCuaKy, bangLine, lineMuonXem),
+      ghep);
     /* Phân loại tay chạy ở CẢ đường này — nó không cần bảng giá Tracking,
        nên Tracking hỏng không có lý do gì làm biến mất quyết định của người.
        Khoá tự tính lại từ tên hàng khi dòng chưa mang `khoa_ten`. */

@@ -26,6 +26,26 @@ P2/P3 (LINE, đối chiếu, bố cục) vẫn nằm nguyên bên dưới mục 
 trên đây chỉ tóm lại đúng trạng thái ĐANG ĐÚNG hôm nay, không phải nhật
 ký từng lượt.
 
+**LƯỢT 28/11/2026 (c) — GIÁ MUA MISA + LUẬT BTL MỚI.** Chủ dự án chốt:
+(1) **Sổ chi tiết mua hàng** MISA là nguồn giá DỰ PHÒNG khi Tracking không
+có giá ngày bán — đơn giá sau chiết khấu, lần mua gần nhất vào/trước ngày
+bán, không có thì để trống (CLAUDE.md, "Nguồn dữ liệu giá";
+`engine/src/so-mua.mjs`). `POST /api/tai-so-mua` ghi `bc/mua/<kỳ>` (đè
+từng kỳ, luật phủ sóng như sổ bán) rồi dựng bản gọn `bc/gia-mua` (12 lần
+mua gần nhất mỗi tên hàng) — bảng đơn chỉ đọc bản gọn. Máy Mac nạp sổ mua
+cùng lượt 18h00. Đo tháng 11/2026 trước lượt này: 53 dòng có mã mà thiếu
+giá (NO_DATA 19, OUT_OF_STOCK 24, SOURCE_UNAVAILABLE 10).
+(2) **BTL**: ĐÈ luật 12/09/2026 "hai dòng về 0". Đơn gốc giữ nguyên ở ngày
+bán; dòng trả lại SL −1, doanh số −tiền, giá nhập tra theo NGÀY BÁN GỐC nên
+lợi nhuận = −(lãi đơn gốc). Không ghép được đơn gốc → doanh số vẫn trừ, lợi
+nhuận để trống, vào Chờ duyệt (gợi ý giá mua MISA gần nhất trước ngày trả).
+Dòng trả lại được xếp vào line của NGƯỜI BÁN GỐC (`ganNguoiBanGocBTL`) —
+giữ đúng cách quy người của luật cũ. Bảng "MỘT công thức cho mọi dòng" ở
+mục P5 bên dưới: dòng "BTL ghép được → 0" nay là "gốc dương, dòng trả âm
+đúng phần lãi gốc".
+
+---
+
 **LƯỢT 28/11/2026 (b) — MÀN CHỜ DUYỆT + GỢI Ý.** Chủ dự án chốt: (1) máy
 được GỢI Ý mã / hãng / ngành cho tên đang trong hàng chờ, nhưng không bao
 giờ tự ghi (CLAUDE.md, mục Khớp mã); (2) sau lượt nhập sổ 18h00, máy Mac

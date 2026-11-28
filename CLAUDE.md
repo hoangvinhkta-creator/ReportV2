@@ -171,6 +171,16 @@ header `X-Report-Key`. Bảng giá và nhãn thương hiệu đọc qua `GET /ap
 KHÔNG dựng bộ phân loại thương hiệu thứ hai — Tracking đã có danh sách
 đóng và khớp nguyên từ.
 
+**Giá dự phòng từ Sổ chi tiết mua hàng MISA — chủ dự án chốt 28/11/2026.**
+Hàng nào bán ra cũng đã nhập trên MISA trước, nên giá mua MISA được dùng
+CHỈ khi Tracking không có giá ngày bán (NO_DATA, OUT_OF_STOCK,
+SOURCE_UNAVAILABLE, hay dòng chưa có mã). Đơn giá = Giá trị nhập kho ÷ SL
+(sau chiết khấu); lấy lần mua gần nhất VÀO HOẶC TRƯỚC ngày bán, không có
+thì để trống. Khớp hàng mua ↔ hàng bán đúng hai cách: cùng khoá tên hàng,
+hoặc cùng mã bảng giá qua bộ khớp ở trên — không cách thứ ba. Dòng mang
+nhãn `nguon_gia: "misa-mua"`; sửa tay vẫn thắng. Luật ở
+`engine/src/so-mua.mjs`.
+
 Nguồn hỏng thì BÁO LỖI, không bao giờ trả rỗng. Một sự cố mạng không được
 phép nói "không có đơn nào" thay người.
 

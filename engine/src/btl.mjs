@@ -5,7 +5,26 @@
  * là nếu để nguyên thì một lượt trả hàng KHÔNG trừ đi đồng doanh số nào, dù
  * tiền đã quay về túi khách. Đó là lý do phải có file này.
  *
- * ── HAI TÌNH HUỐNG, HAI CÁCH XỬ ──
+ * ── LUẬT MỚI — chủ dự án chốt 28/11/2026, ĐÈ lên luật 12/09/2026 bên dưới ──
+ *
+ * Đơn gốc ĐÃ được tính vào doanh số lúc bán (Sheet của ngày ấy đã đẩy đi,
+ * KPI đã cộng). Nên lượt trả hàng phải là một lượt TRỪ ở đúng ngày trả, không
+ * được xoá ngược ngày bán:
+ *
+ *   · ĐƠN GỐC giữ NGUYÊN số lượng, doanh số, lợi nhuận ở ngày bán — chỉ mang
+ *     cờ để màn hình nói "đã bị trả ở chứng từ …".
+ *   · DÒNG BTL: SL −1, tổng bán −(tiền trả lại), và LỢI NHUẬN = ÂM ĐÚNG PHẦN
+ *     LÃI CỦA ĐƠN GỐC. Muốn vậy giá nhập của dòng BTL là giá nhập của đơn gốc
+ *     (tra theo NGÀY BÁN GỐC, `btl_ngay_goc`), KHÔNG phải giá ngày trả — "tính
+ *     giá bán trừ giá nhập (ngày trả) là sai" (chủ dự án).
+ *   · KHÔNG tìm thấy đơn gốc trong kỳ: vẫn trừ doanh số, nhưng lợi nhuận để
+ *     TRỐNG và dòng vào màn Chờ duyệt — không đoán giá nhập của một đơn không
+ *     ai biết bán ngày nào.
+ *
+ * Phần dưới đây là luật 12/09/2026, GIỮ LẠI để hiểu vì sao có cờ `vai`, cặp
+ * ghép và hai trạng thái — nhưng "cả hai dòng về 0" KHÔNG còn chạy nữa.
+ *
+ * ── HAI TÌNH HUỐNG, HAI CÁCH XỬ (luật 12/09/2026, đã thay) ──
  *
  * Chủ dự án chốt luật theo việc đơn gốc có nằm trong CHÍNH KỲ ĐANG XEM hay
  * không — và đó không phải một chi tiết kỹ thuật, nó là cả nghiệp vụ:
@@ -173,8 +192,14 @@ export function ghepBTL(dongCuaKy, khachCuaKy) {
     if (doi) {
       daDung.add(doi.khoa);
       khop++;
+      /* Tiền trả lại: con số của chính dòng BTL nếu sổ có; sổ để 0 cả hai ô
+         thì lấy ĐƠN GIÁ của dòng gốc — đó đúng là số khách đã trả cho một
+         chiếc (SL dòng BTL luôn −1). */
+      const sl = Number(doi.d.so_luong) || 0;
+      const tienGoc = sl > 0 ? Math.abs(Number(doi.d.doanh_so) || 0) / sl : null;
+      const tien = tienTraLai(x.d) ?? (tienGoc > 0 ? lamTron(tienGoc) : null);
       theo_khoa[x.khoa] = { vai: "btl", trang_thai: "khop",
-        doi_khoa: doi.khoa, doi_ct: doi.d.so_ct, doi_ngay: doi.d.ngay };
+        doi_khoa: doi.khoa, doi_ct: doi.d.so_ct, doi_ngay: doi.d.ngay, tien };
       theo_khoa[doi.khoa] = { vai: "goc", trang_thai: "khop",
         doi_khoa: x.khoa, doi_ct: x.d.so_ct, doi_ngay: x.d.ngay };
       continue;
@@ -192,6 +217,31 @@ export function ghepBTL(dongCuaKy, khachCuaKy) {
 
   return { theo_khoa,
     tom_tat: { so_dong_btl: btl.length, khop, khong_khop, khong_ro_tien } };
+}
+
+/** Dòng BTL ghép được đơn gốc của NGƯỜI KHÁC → tính cho người bán gốc.
+ *
+ *  Luật 28/11/2026 giữ doanh số đơn gốc ở ngày bán và trừ ở dòng trả lại.
+ *  Nếu dòng trả lại mang tên nhân viên khác (ví dụ kho làm chứng từ trả), lượt
+ *  trừ sẽ rơi vào line của người kia trong khi người bán gốc giữ nguyên doanh
+ *  số — KPI hai người cùng sai. Luật cũ (hai dòng về 0) vốn trừ đúng vào người
+ *  bán gốc; giữ nguyên cách quy người ấy.
+ *
+ *  Trả một BẢN SAO nông của cây dòng — không sửa dữ liệu của người gọi. Tên
+ *  nhân viên trên chứng từ trả giữ ở `nhan_vien_chung_tu` để còn đối chiếu. */
+export function ganNguoiBanGocBTL(dongCuaKy, ghep) {
+  const dong = laObj(dongCuaKy) ? dongCuaKy : {};
+  const theo = laObj(ghep) && laObj(ghep.theo_khoa) ? ghep.theo_khoa : {};
+  let ra = null;
+  for (const khoa of Object.keys(theo)) {
+    const g = theo[khoa];
+    if (!g || g.vai !== "btl" || g.trang_thai !== "khop" || !g.doi_khoa) continue;
+    const d = dong[khoa], goc = dong[g.doi_khoa];
+    if (!laObj(d) || !laObj(goc) || d.nhan_vien === goc.nhan_vien) continue;
+    if (!ra) ra = { ...dong };
+    ra[khoa] = { ...d, nhan_vien: goc.nhan_vien, nhan_vien_chung_tu: d.nhan_vien };
+  }
+  return ra || dong;
 }
 
 /** Áp kết quả ghép xuống một bảng đơn đã dựng.
@@ -215,19 +265,33 @@ export function apDungBTL(bang, ghep) {
         d.la_btl = g.vai === "btl";
         d.btl_trang_thai = g.trang_thai;
         d.btl_doi_ct = g.doi_ct ?? null;
+        d.btl_doi_ngay = g.doi_ngay ?? null;
 
-        if (g.trang_thai === "khop") {
-          /* "Coi như 2 dòng thông báo": còn hiện ra, nhưng không cộng vào
-             doanh số lẫn lợi nhuận của ai. */
-          d.so_luong = 0;
-          d.tong_ban = 0;
-          d.loi_nhuan = 0;
-          d.btl_thong_bao = true;
-        } else if (g.trang_thai === "khong-khop") {
+        /* ĐƠN GỐC (luật 28/11/2026): giữ nguyên mọi con số ở ngày bán. */
+        if (!d.la_btl) continue;
+
+        if (g.trang_thai === "khop" && g.tien !== null && g.tien !== undefined) {
           d.so_luong = -1;
           d.gia_ban = lamTron(g.tien);
           d.tong_ban = lamTron(-g.tien);
           d.loi_nhuan = null;
+          /* Giá nhập tra theo NGÀY BÁN GỐC (`dienGiaNhap`, `dienGiaMua`):
+             −tiền − giá gốc × (−1) = −(lãi của đơn gốc). */
+          d.btl_ngay_goc = g.doi_ngay;
+        } else if (g.trang_thai === "khong-khop"
+          || (g.trang_thai === "khop" && (g.tien === null || g.tien === undefined))) {
+          if (g.tien === null || g.tien === undefined) {
+            d.so_luong = -1;
+            d.btl_chua_ro_tien = true;
+            continue;
+          }
+          d.so_luong = -1;
+          d.gia_ban = lamTron(g.tien);
+          d.tong_ban = lamTron(-g.tien);
+          d.loi_nhuan = null;
+          /* Không biết đơn gốc bán ngày nào → không tra giá nhập tự động.
+             Lợi nhuận để trống, dòng vào màn Chờ duyệt (`cho-duyet.mjs`). */
+          d.btl_can_gia_goc = true;
         } else {
           /* Không truy ra số tiền. Số lượng vẫn −1 để dòng đọc lên đúng
              nghiệp vụ, nhưng tiền KHÔNG được bịa — cờ dưới đây bắt lợi nhuận

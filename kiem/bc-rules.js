@@ -1,5 +1,5 @@
 /* Fragment rules bc/ (firebase-rules/bc.rules.json) phải đúng bảng mức mở
- * CLAUDE.md đã chốt — sáu nhánh, không thừa không thiếu, và không nhánh nào
+ * CLAUDE.md đã chốt — tám nhánh, không thừa không thiếu, và không nhánh nào
  * mở .write cho trình duyệt.
  *
  * Bốn nhánh đầu là của CLAUDE.md. Hai nhánh sau (`dong`, `backup`) thêm ở
@@ -12,11 +12,13 @@ const { docJson, ok, xong } = require('./khung');
 
 const R = docJson('firebase-rules/bc.rules.json');
 
-console.log('\n1) Đúng sáu nhánh, không thừa không thiếu');
+console.log('\n1) Đúng tám nhánh, không thừa không thiếu');
 {
   ok('cấp cao nhất chỉ có một khoá "bc"', Object.keys(R), ['bc']);
-  ok('bc có đúng sáu nhánh con',
-     Object.keys(R.bc).sort(), ['backup', 'dong', 'imei', 'khach', 'ky', 'quyetdinh']);
+  /* `mua` / `gia-mua` thêm 28/11/2026 — Sổ chi tiết mua hàng MISA (giá nhập
+     dự phòng). Giá mua NCC là số nội bộ: đóng hẳn như `dong`/`backup`. */
+  ok('bc có đúng tám nhánh con',
+     Object.keys(R.bc).sort(), ['backup', 'dong', 'gia-mua', 'imei', 'khach', 'ky', 'mua', 'quyetdinh']);
 }
 
 console.log('\n2) bc/ky và bc/quyetdinh — đọc được cho quantri/quanly, KHÔNG ai ghi thẳng được');
@@ -44,7 +46,7 @@ console.log('\n3) bc/khach, bc/imei, bc/dong, bc/backup — đóng với MỌI v
      với app Marketing (CLAUDE.md). `dong`/`backup`: dòng hàng thô và bản lưu
      trọn kỳ — trình duyệt không có việc gì đọc thẳng, mọi lượt xem đi qua
      Gateway, nên đóng hẳn là mức mở ĐÚNG chứ không phải mức mở thừa. */
-  for (const nhanh of ['khach', 'imei', 'dong', 'backup']) {
+  for (const nhanh of ['khach', 'imei', 'dong', 'backup', 'mua', 'gia-mua']) {
     ok(nhanh + '.read đóng cho mọi vai', R.bc[nhanh]['.read'], false);
     ok(nhanh + '.write đóng cho mọi vai', R.bc[nhanh]['.write'], false);
   }

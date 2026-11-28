@@ -1210,6 +1210,19 @@
   </div>
   <p class="canhBao" id="loiTaiLen"></p>
   <div id="kqTaiLen"></div>
+
+  <!-- SỔ CHI TIẾT MUA HÀNG (28/11/2026) — giá nhập dự phòng khi bảng giá
+       Tracking không có giá ngày bán. Máy Mac nạp tự động lúc 18h00. -->
+  <h3 class="tieuDeMua">Sổ chi tiết mua hàng</h3>
+  <p class="viDu">Chọn file <b>Sổ chi tiết mua hàng</b> xuất từ MISA (Xuất Excel → dạng dữ liệu).
+    Dòng bán nào bảng giá không có giá ngày bán sẽ lấy giá của lần mua gần nhất trước đó (sau chiết khấu).</p>
+  <div class="hangChon">
+    <input type="file" id="oFileMua" accept=".xlsx">
+    <button class="nutNho" id="nutTaiMua" type="button">Tải lên</button>
+    <span class="dangTai" id="trangThaiTaiMua"></span>
+  </div>
+  <p class="canhBao" id="loiTaiMua"></p>
+  <div id="kqTaiMua"></div>
   <div id="banLuu"></div>
   <div id="quanLyKy"></div>
 </section>

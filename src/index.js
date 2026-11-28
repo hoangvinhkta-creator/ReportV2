@@ -473,6 +473,13 @@ const DUONG_SHEET = "bc/quyetdinh/sheet";
    (28/11/2026): `<kỳ>/<khoá dòng>` → { gia_so, gia_crm, boi, luc }. Quyết
    định về MỘT DÒNG nên khoá theo kỳ + khoá dòng, đúng khuôn `bc/quyetdinh/dong`. */
 const DUONG_GIU_GIA = "bc/quyetdinh/giu-gia";
+/* Sổ chi tiết mua hàng MISA (28/11/2026) — giá nhập DỰ PHÒNG khi Tracking
+   không có giá (`engine/src/so-mua.mjs`). `bc/mua/<kỳ>` là sổ đã trích theo
+   kỳ (nạp lại một kỳ thì đè đúng kỳ ấy); `bc/gia-mua` là bản GỌN dựng lại
+   sau mỗi lượt nạp, để lượt mở bảng đơn chỉ đọc MỘT nhánh nhỏ. Cả hai đóng
+   với trình duyệt (giá mua của NCC là số nội bộ) — chỉ Gateway chạm. */
+const DUONG_MUA = "bc/mua";
+const DUONG_GIA_MUA = "bc/gia-mua";
 
 /* ---- Kích hoạt bảo hành (19/09/2026) ----
 
@@ -1038,7 +1045,7 @@ async function dungBangDonHang(env, ky, line, rid, crmSan) {
      con số không ai nhìn. */
   const [dong, bangLine, khach, quyetDinh, bangKpi, giaDung, bangCong, bonus,
          kqNguon, doanhSoKyTruoc, doanhSoNamTruoc, sheetLink, coGiaVon,
-         phanLoai] = await Promise.all([
+         phanLoai, giaMua] = await Promise.all([
     docDb("bc/dong/" + ky, env),
     huaBangLine,
     /* Đọc ĐÚNG một kỳ, không đọc cả nhánh — `bc/khach/<kỳ>` phẳng theo
@@ -1091,6 +1098,10 @@ async function dungBangDonHang(env, ky, line, rid, crmSan) {
        HÀNG thì áp cho mọi kỳ, tức không có cách nào chia nó theo kỳ. Nhánh
        nhỏ — mỗi mặt hàng đúng một khoá ngắn. */
     docDb(DUONG_PHAN_LOAI, env),
+    /* Giá mua MISA, bản gọn (28/11/2026). MỘT nhánh nhỏ, đọc song song với
+       cả đợt nên không thêm nhịp chờ. Hỏng thì chỉ mất phần giá dự phòng —
+       không chặn bảng; dòng thiếu giá vẫn hiện lý do của Tracking. */
+    docDb(DUONG_GIA_MUA, env),
   ]);
   const ms_doc = Date.now() - dong0;
 
@@ -1129,6 +1140,8 @@ async function dungBangDonHang(env, ky, line, rid, crmSan) {
     nhatKy({ rid, duong: "/api/don-hang", canh_bao: "phan-loai:" + loi_nguon_phan_loai });
   }
   const plVal = phanLoai.ok ? (phanLoai.val || {}) : {};
+  if (!giaMua.ok) nhatKy({ rid, duong: "/api/don-hang", canh_bao: "gia-mua:" + chiTietLoi(giaMua) });
+  const giaMuaVal = giaMua.ok ? (giaMua.val || null) : null;
 
   /* ── Đối chiếu CRM (28/09/2026) — khởi động NGAY khi có `bc/dong`, chạy
      song song với cả đợt 2 lẫn đợt 3, nên không thêm một nhịp chờ nào vào
@@ -1185,7 +1198,7 @@ async function dungBangDonHang(env, ky, line, rid, crmSan) {
           dong.val || {}, khach.val || {}, bangLine.val, line || null, nguon, ky,
           minNgay, quyetDinh.val || {}, kpiVal, gdVal, tongMoc(doanhSoKyTruoc), congVal,
           bonusVal, tongMoc(doanhSoNamTruoc), goiMtd(doanhSoKyTruoc, doanhSoNamTruoc),
-          plVal)
+          plVal, giaMuaVal)
         : env.REPORT_ENGINE.dungBangDonSuaTay(
           dong.val || {}, khach.val || {}, bangLine.val, line || null, quyetDinh.val || {},
           kpiVal, gdVal, ky, tongMoc(doanhSoKyTruoc), congVal, bonusVal,
@@ -2695,6 +2708,74 @@ const layKeHoachDaySheet = boc("quantri", async ({ env }) => {
   return keHoachDaySheet(Date.now(), bangLine.val.thu_tu);
 });
 
+/* =================== POST /api/tai-so-mua (28/11/2026) ===================
+ * Nạp "Sổ chi tiết mua hàng" MISA — giá nhập dự phòng (`so-mua.mjs`).
+ *
+ * Thứ tự cố định, không bước nào ghi trước khi mọi cửa đều mở:
+ *   1. Engine trích sổ. Sai bố cục → dừng, không ghi.
+ *   2. Luật phủ sóng theo TỪNG kỳ (Engine quyết). Một kỳ vi phạm → từ chối
+ *      CẢ lượt — cùng luật với sổ bán hàng.
+ *   3. Ghi mọi kỳ trong MỘT lượt PATCH lên `bc/mua` (mỗi kỳ bị đè trọn).
+ *   4. Dựng lại bản gọn `bc/gia-mua` từ toàn bộ `bc/mua`.
+ * Cùng mức quyền `/api/tai-so`. */
+const taiSoMua = boc(true, async ({ nguoi, request, env, rid }) => {
+  const than = await docThan(request);
+  if (!than || !Array.isArray(than.bang)) {
+    return { ghi: false, ly_do: "than-khong-hop-le", cau: "Không nhận được nội dung file. Chọn lại file rồi thử lại." };
+  }
+  if (!env.REPORT_ENGINE) throw new LoiXacThuc(503, "thieu-engine");
+  if (!env.REPORT_ENGINE.xuLySoMua) throw new LoiXacThuc(503, "engine-chua-co-so-mua");
+
+  let so;
+  try {
+    so = await env.REPORT_ENGINE.xuLySoMua(than.bang);
+  } catch (e) {
+    return { ghi: false, ly_do: "bo-cuc-sai",
+      cau: "File này không phải \"Sổ chi tiết mua hàng\" xuất từ MISA dạng dữ liệu (Xuất Excel → dạng dữ liệu)." };
+  }
+  const dsKy = Object.keys(so.ky).sort();
+  if (!dsKy.length) return { ghi: false, ly_do: "so-rong", cau: "Sổ không có dòng mua hàng nào dùng được." };
+  for (const ky of dsKy) chanKyTuongLai(ky);
+
+  const cu = await docDb(DUONG_MUA, env);
+  if (!cu.ok) throw new LoiXacThuc(503, "khong-doc-duoc-so-mua:" + chiTietLoi(cu));
+  const cayCu = cu.val || {};
+  const viPham = await env.REPORT_ENGINE.kiemPhuSongMua(cayCu, so.ky);
+  if (viPham.length) {
+    return { ghi: false, ly_do: "thieu-ngay", thieu: viPham,
+      cau: "File mới có ít ngày hơn dữ liệu đang có của " + viPham.map((v) => v.ky).join(", ")
+        + " — nạp sẽ làm mất dữ liệu nên KHÔNG ghi gì. Xuất lại đủ kỳ rồi nạp." };
+  }
+
+  const ghi = {};
+  for (const ky of dsKy) {
+    ghi[ky] = { ...so.ky[ky], boi: nguoi.email || nguoi.uid, luc: { ".sv": "timestamp" } };
+  }
+  const r = await vaDb(DUONG_MUA, ghi, env);
+  if (!r.ok) throw new LoiXacThuc(503, "khong-ghi-duoc-so-mua:" + chiTietLoi(r));
+
+  /* Bản gọn dựng từ cây SAU khi ghi: cũ + các kỳ vừa đè. Hỏng ở bước này thì
+     sổ đã vào rồi — báo ra, không nói dối là chưa ghi gì. */
+  let so_ten_gon = null, loi_gon = null;
+  try {
+    const gon = await env.REPORT_ENGINE.dungGiaMuaGon({ ...cayCu, ...so.ky });
+    const r2 = await ghiDb(DUONG_GIA_MUA, gon, env);
+    if (!r2.ok) loi_gon = chiTietLoi(r2);
+    else so_ten_gon = Object.keys(gon).length;
+  } catch (e) {
+    loi_gon = (e && e.message) || "khong-ro";
+  }
+  nhatKy({ rid, uid: nguoi.uid, duong: "/api/tai-so-mua", ky: dsKy, so_dong: so.tom_tat.so_dong,
+           so_ten_gon, loi_gon });
+  return {
+    ghi: true,
+    ky: dsKy.map((ky) => ({ ky, tu: so.ky[ky].tu, den: so.ky[ky].den, so_dong: so.ky[ky].so_dong,
+      la_ky_moi: !cayCu[ky] })),
+    tom_tat: so.tom_tat, canh_bao: so.canh_bao, so_ten_gon,
+    cau_loi_gon: loi_gon ? "Sổ đã ghi, nhưng chưa dựng được bảng giá mua gọn — nạp lại một lần nữa." : null,
+  };
+});
+
 /* =================== MÀN CHỜ DUYỆT (28/11/2026) ===================
  *
  * Gom việc còn dở của MỘT kỳ về một chỗ: tên hàng chờ gán mã (kèm gợi ý),
@@ -2722,9 +2803,10 @@ const layChoDuyet = boc(true, async ({ request, env, rid }) => {
   if (!env.REPORT_ENGINE) throw new LoiXacThuc(503, "thieu-engine");
   if (!env.REPORT_ENGINE.hangChoDuyet) throw new LoiXacThuc(503, "engine-chua-co-cho-duyet");
 
-  const [kq, giu] = await Promise.all([
+  const [kq, giu, giaMua] = await Promise.all([
     dungBangDonHang(env, ky, null, rid),
     docDb(DUONG_GIU_GIA + "/" + ky, env),
+    docDb(DUONG_GIA_MUA, env),
   ]);
   if (kq.loi_nguon_ma) throw new LoiXacThuc(503, "tracking-hong:" + kq.loi_nguon_ma);
   if (!giu.ok) throw new LoiXacThuc(503, "khong-doc-duoc-giu-gia:" + chiTietLoi(giu));
@@ -2742,7 +2824,8 @@ const layChoDuyet = boc(true, async ({ request, env, rid }) => {
 
   let ra;
   try {
-    ra = await env.REPORT_ENGINE.hangChoDuyet(kq.bang, nguon, { ky, giu_gia: giu.val || {} });
+    ra = await env.REPORT_ENGINE.hangChoDuyet(kq.bang, nguon,
+      { ky, giu_gia: giu.val || {}, gia_mua_gon: giaMua.ok ? (giaMua.val || null) : null });
   } catch (e) {
     throw new LoiXacThuc(503, "engine-loi-cho-duyet:" + (e && e.message));
   }
@@ -2784,6 +2867,7 @@ const API_ROUTES = new Map([
   ["GET /api/me", layMe],
   ["GET /api/bao-cao/suc-khoe", laySucKhoeCongTy],
   ["POST /api/tai-so", taiSo],
+  ["POST /api/tai-so-mua", taiSoMua],
   ["POST /api/hoan-tac", hoanTac],
   ["POST /api/xoa-ky", xoaKy],
   ["GET /api/ban-luu", layBanLuu],

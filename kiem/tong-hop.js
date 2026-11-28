@@ -613,7 +613,7 @@ const GOC = path.resolve(__dirname, '..');
        lại cái đuôi. */
     const ENG = doc('engine/src/index.js');
     ok('dungBangDonKemMa nhận tham số mới ở ĐUÔI',
-       /dungBangDonKemMa\([^)]*doanhSoLineNamTruoc, mtd,\s*\n?\s*quyetDinhPhanLoai\)/.test(ENG), true);
+       /dungBangDonKemMa\([^)]*doanhSoLineNamTruoc, mtd,\s*\n?\s*quyetDinhPhanLoai, giaMuaGon\)/.test(ENG), true);
     ok('dungBangDonSuaTay cũng vậy',
        /dungBangDonSuaTay\([^)]*doanhSoLineNamTruoc, mtd,\s*\n?\s*quyetDinhPhanLoai\)/.test(ENG), true);
     /* Và `apDungKpi` cũng nhận nó ở đuôi, SAU `bangCong`. Chèn vào giữa —
