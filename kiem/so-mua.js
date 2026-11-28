@@ -65,6 +65,14 @@ const GOC = path.resolve(__dirname, '..');
        M.kiemPhuSongMuaCaLuot({ '2026-11': { tu: '2026-11-13', den: '2026-11-20' } }, so.ky), []);
     const v = M.kiemPhuSongMuaCaLuot({ '2026-11': { tu: '2026-11-01', den: '2026-11-28' } }, so.ky);
     ok('file mới ít ngày hơn → từ chối', v.length, 1);
+    /* Sổ mua thưa ngày: xoá một phiếu đầu tháng trên MISA không được khoá
+       mọi lượt nạp sau. File KHAI cả tháng ("Tháng 11 năm 2026") thì được đè. */
+    ok('dòng 2 "Tháng 11 năm 2026" → phủ trọn 2026-11', so.ky_phu_tron, ['2026-11']);
+    ok('…nên được đè dù ít ngày hơn',
+       M.kiemPhuSongMuaCaLuot({ '2026-11': { tu: '2026-11-01', den: '2026-11-28' } }, so.ky, so.ky_phu_tron), []);
+    ok('"Năm 2025" phủ trọn 12 tháng', M.kyPhuTronMua([[], ['Năm 2025']]).length, 12);
+    ok('"Từ ngày 15/10/2026 đến ngày 30/11/2026" chỉ phủ trọn 11/2026',
+       M.kyPhuTronMua([[], ['Từ ngày 15/10/2026 đến ngày 30/11/2026']]), ['2026-11']);
   }
 
   console.log('\nB) Lần mua gần nhất VÀO HOẶC TRƯỚC ngày bán');

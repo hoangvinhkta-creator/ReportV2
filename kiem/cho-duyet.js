@@ -119,6 +119,7 @@ const GOC = path.resolve(__dirname, '..');
     ok('lệch CRM → "lech"', loai['Tivi TCL 65C6K'], 'lech');
     ok('sổ thiếu, CRM có → "so-thieu"', loai['Máy giặt Samsung WF10'], 'so-thieu');
     ok('cả hai thiếu → "thieu"', loai['Máy giặt Samsung WD11'], 'thieu');
+    ok('giá CRM hợp lý không bị gắn cờ', kq.gia_nhap.find((x) => x.loai === 'so-thieu').crm_bat_thuong, undefined);
     ok('dòng bán trả lại KHÔNG đòi giá nhập', kq.gia_nhap.filter((x) => x.so_ct === 'BH2' && /65C6K/.test(x.ten)).length, 0);
     ok('đếm tổng', kq.dem.tong, 1 + 1 + 3);
 
@@ -149,6 +150,16 @@ const GOC = path.resolve(__dirname, '..');
     ok('gợi ý giá mua MISA gần nhất trước ngày trả', x && x.goi_y && x.goi_y.gia, 8200000);
     ok('đếm riêng', kqB.dem.gia_nhap_btl, 1);
     void M;
+  }
+
+  console.log('\nD3) Giá CRM bất thường (gõ nhầm) bị gắn cờ');
+  {
+    const tv = dongTho('Tivi LG 43LB65', { khoa: 'BH8|43LB|0', ma_bang_gia: 'WF10', so_luong: 6, tong_ban: 48000000,
+      crm: { gia_nhap: { tt: 'thieu', report: null, crm: 1000 } } });
+    const b = { tom_tat_ma: { ngoai_pham_vi_gia_von: false },
+      ngay: [{ ngay: '2026-11-20', don: [{ so_ct: 'BH8', line: 'Shopee', dong: [tv] }] }] };
+    const x = C.hangChoDuyet(b, NGUON, {}).gia_nhap[0];
+    ok('CRM khai 1.000 đ cho tivi 8 triệu → cờ bất thường', x.crm_bat_thuong, true);
   }
 
   console.log('\nE) Không rò dữ liệu khách');

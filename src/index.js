@@ -2740,7 +2740,7 @@ const taiSoMua = boc(true, async ({ nguoi, request, env, rid }) => {
   const cu = await docDb(DUONG_MUA, env);
   if (!cu.ok) throw new LoiXacThuc(503, "khong-doc-duoc-so-mua:" + chiTietLoi(cu));
   const cayCu = cu.val || {};
-  const viPham = await env.REPORT_ENGINE.kiemPhuSongMua(cayCu, so.ky);
+  const viPham = await env.REPORT_ENGINE.kiemPhuSongMua(cayCu, so.ky, so.ky_phu_tron || []);
   if (viPham.length) {
     return { ghi: false, ly_do: "thieu-ngay", thieu: viPham,
       cau: "File mới có ít ngày hơn dữ liệu đang có của " + viPham.map((v) => v.ky).join(", ")

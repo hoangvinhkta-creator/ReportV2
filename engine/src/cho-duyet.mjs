@@ -253,6 +253,11 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
           muc_ = { loai: "thieu", gia_so: null, gia_crm: null, ly_do: d.ly_do_chua_gia || null };
         }
         if (!muc_) continue;
+        /* Giá CRM dưới 20% đơn giá bán gần như chắc là gõ nhầm (gặp thật
+           28/11/2026: tivi 43 inch khai giá nhập 1.000 đ). Vẫn hiện, nhưng
+           gắn cờ để nút "Lấy giá CRM" không phải nút chính. */
+        const donGiaBan = (Number(d.tong_ban) || 0) / (Number(d.so_luong) || 1);
+        if (muc_.gia_crm !== null && donGiaBan > 0 && muc_.gia_crm < 0.2 * donGiaBan) muc_.crm_bat_thuong = true;
         giaNhap.push({
           khoa: d.khoa, so_ct: don.so_ct, ngay: ng.ngay, line: don.line || null,
           ten: d.ma_san_pham, ma_hien: d.ma_hien || d.ma_bang_gia,

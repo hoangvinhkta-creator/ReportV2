@@ -70,6 +70,38 @@ export function kiemBoCucMua(bang) {
   return lech;
 }
 
+/** Những kỳ mà file KHAI là phủ TRỌN, đọc từ dòng 2 của sổ ("Tháng 11 năm
+ *  2026", "Năm 2025", "Từ ngày 01/10/2026 đến ngày 30/11/2026").
+ *
+ *  Vì sao cần: sổ mua thưa ngày — một tháng có khi chỉ mua vài hôm. Nếu luật
+ *  phủ sóng chỉ nhìn ngày đầu/cuối CÓ DÒNG thì xoá một phiếu mua ngày 02 trên
+ *  MISA là mọi lượt nạp sau bị từ chối mãi. File đã khai là cả tháng thì nó
+ *  là câu trả lời đầy đủ cho tháng ấy, kể cả khi ít dòng hơn. */
+export function kyPhuTronMua(bang) {
+  const dong2 = chuanHoaChu(Array.isArray(bang) && Array.isArray(bang[1]) ? bang[1][0] : null) || "";
+  let tu = null, den = null;
+  let m = dong2.match(/Tháng\s+(\d{1,2})\s+năm\s+(\d{4})/i);
+  if (m) { tu = [+m[2], +m[1]]; den = [+m[2], +m[1]]; }
+  else if ((m = dong2.match(/^Năm\s+(\d{4})$/i))) { tu = [+m[1], 1]; den = [+m[1], 12]; }
+  else if ((m = dong2.match(/Từ ngày\s+(\d{2})\/(\d{2})\/(\d{4})\s+đến ngày\s+(\d{2})\/(\d{2})\/(\d{4})/i))) {
+    /* Tháng đầu chỉ phủ trọn khi bắt đầu từ ngày 01; tháng cuối khi kết thúc
+       đúng ngày cuối tháng. */
+    const cuoiThang = (y, mo) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    tu = +m[1] === 1 ? [+m[3], +m[2]] : [+m[3], +m[2] + 1];
+    den = +m[4] === cuoiThang(+m[6], +m[5]) ? [+m[6], +m[5]] : [+m[6], +m[5] - 1];
+  }
+  if (!tu || !den) return [];
+  const ra = [];
+  let y = tu[0], mo = tu[1];
+  if (mo > 12) { y++; mo = 1; }
+  for (let i = 0; i < 400; i++) {
+    if (y > den[0] || (y === den[0] && mo > den[1])) break;
+    ra.push(y + "-" + String(mo).padStart(2, "0"));
+    mo++; if (mo > 12) { mo = 1; y++; }
+  }
+  return ra;
+}
+
 /** Trích sổ mua hàng thành cây theo kỳ.
  *
  *  Trả `{ ky: { "YYYY-MM": { tu, den, so_dong, h: { <khoá tên>: { t, m: [[ngày
@@ -115,7 +147,8 @@ export function xuLySoMua(bang) {
     so_dong++;
     tong_gia_tri += giaTri;
   }
-  return { ky, tom_tat: { so_dong, so_ky: Object.keys(ky).length, tong_gia_tri: lamTron(tong_gia_tri) }, canh_bao };
+  return { ky, ky_phu_tron: kyPhuTronMua(bang),
+    tom_tat: { so_dong, so_ky: Object.keys(ky).length, tong_gia_tri: lamTron(tong_gia_tri) }, canh_bao };
 }
 
 /** Luật phủ sóng của MỘT kỳ: nạp lại thì khoảng ngày mới phải PHỦ khoảng cũ.
@@ -130,10 +163,13 @@ export function kiemPhuSongMua(cu, moi) {
 /** Luật phủ sóng cho CẢ lượt nạp: mọi kỳ trong file mới so với kỳ đang có.
  *  Trả danh sách kỳ vi phạm — rỗng là được ghi. Từ chối CẢ lượt nếu có một
  *  kỳ vi phạm: ghi nửa chừng là để lại một dải kỳ nửa cũ nửa mới. */
-export function kiemPhuSongMuaCaLuot(cayCu, kyMoi) {
+export function kiemPhuSongMuaCaLuot(cayCu, kyMoi, kyPhuTron) {
   const cu = laObj(cayCu) ? cayCu : {};
+  const tron = new Set(Array.isArray(kyPhuTron) ? kyPhuTron : []);
   const ra = [];
   for (const ky of Object.keys(laObj(kyMoi) ? kyMoi : {}).sort()) {
+    /* File khai phủ trọn kỳ này → nó là câu trả lời đầy đủ, ghi đè được. */
+    if (tron.has(ky)) continue;
     const v = kiemPhuSongMua(cu[ky], kyMoi[ky]);
     if (v) ra.push({ ky, ...v });
   }

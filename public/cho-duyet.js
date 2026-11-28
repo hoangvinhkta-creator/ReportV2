@@ -212,8 +212,11 @@
       nut.addEventListener("click", () => bam(nut, muc, () => luuGia(muc, x, x.goi_y.gia)).catch(() => {}));
       hang.appendChild(nut);
     }
+    if (x.crm_bat_thuong) {
+      muc.appendChild(el("p", "canhBaoDam", "⚠ Giá CRM thấp bất thường so với giá bán — nhiều khả năng nhân viên gõ nhầm."));
+    }
     if (x.gia_crm !== null) {
-      const nut = el("button", "nutDuyet chinh", "✓ Lấy giá CRM");
+      const nut = el("button", "nutDuyet" + (x.crm_bat_thuong ? "" : " chinh"), "✓ Lấy giá CRM");
       nut.type = "button";
       nut.addEventListener("click", () => bam(nut, muc, () => luuGia(muc, x, x.gia_crm)).catch(() => {}));
       hang.appendChild(nut);

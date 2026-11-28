@@ -61,8 +61,8 @@ export default class extends WorkerEntrypoint {
 
   /** Luật phủ sóng của lượt nạp sổ mua: danh sách kỳ vi phạm, rỗng là
    *  được ghi. Luật ở Engine, Gateway chỉ hỏi (LUẬT SỐ 1). */
-  async kiemPhuSongMua(cayCu, kyMoi) {
-    return kiemPhuSongMuaCaLuot(cayCu, kyMoi);
+  async kiemPhuSongMua(cayCu, kyMoi, kyPhuTron) {
+    return kiemPhuSongMuaCaLuot(cayCu, kyMoi, kyPhuTron);
   }
 
   /** Toàn bộ `bc/mua` → bản gọn `bc/gia-mua` cho lượt dựng bảng đơn. */
