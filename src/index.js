@@ -2897,10 +2897,16 @@ function ngayHomNayVN() {
   return t.toISOString().slice(0, 10);
 }
 
+const laNgayISO = (x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && !isNaN(Date.parse(x));
+
 const layPhanTich = boc(true, async ({ request, env, rid }) => {
   const q = new URL(request.url).searchParams;
   const homNay = ngayHomNayVN();
-  const ky = q.get("ky") || (homNay.slice(8, 10) === "01" ? kyTruoc(kyHomNay()) : kyHomNay());
+  /* Kỳ mặc định = tháng của HÔM QUA (chốt 29/11/2026): báo cáo sáng nói về
+     những ngày đã xong, nên sáng mùng 1 xem tháng trước. */
+  const homQua = new Date(Date.parse(homNay) - 86400000).toISOString().slice(0, 10);
+  let tu = q.get("tu"), den = q.get("den");
+  const ky = q.get("ky") || (laNgayISO(den) ? den.slice(0, 7) : homQua.slice(0, 7));
   if (!laKy(ky)) throw new LoiXacThuc(400, "ky-khong-hop-le");
   if (laKyTuongLai(ky)) throw new LoiXacThuc(400, "ky-tuong-lai");
   if (!env.REPORT_ENGINE || !env.REPORT_ENGINE.phanTich)
@@ -2915,12 +2921,7 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
      sai tiền, nhưng ẩn nhầm thì có — và im lặng hiện lại cả trăm dòng cũ là
      đúng thứ dấu này sinh ra để tránh. */
   if (!dk.ok) throw new LoiXacThuc(503, "khong-doc-duoc-da-kiem:" + chiTietLoi(dk));
-  let pt;
-  try {
-    pt = await env.REPORT_ENGINE.phanTich(kq.bang, { ky, hom_nay: homNay, cho_duyet: ra.dem, da_kiem: dk.val || {} });
-  } catch (e) {
-    throw new LoiXacThuc(503, "engine-loi-phan-tich:" + (e && e.message));
-  }
+
   /* Nhận xét gần nhất của kỳ. Đọc hỏng thì báo cáo vẫn ra — số liệu là phần
      chính, lời nhận xét là phần kèm — nhưng nói ra, không im lặng. */
   let nhan_xet = null, loi_nhan_xet = null;
@@ -2929,7 +2930,29 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
     const ngay = Object.keys(nx.val).sort().pop();
     if (ngay) nhan_xet = { ngay, ...nx.val[ngay] };
   }
-  nhatKy({ rid, duong: "/api/phan-tich", ky, dong_am: pt.co.dong_am_tong.so_dong,
+  /* Không truyền kỳ báo cáo → dùng đúng kỳ của lần báo cáo gần nhất, để màn
+     hình mở ra là thấy đúng báo cáo hộp thoại 10h vừa nói tới. */
+  if (!laNgayISO(tu) && !laNgayISO(den) && nhan_xet && laNgayISO(nhan_xet.tu) && laNgayISO(nhan_xet.den)) {
+    tu = nhan_xet.tu; den = nhan_xet.den;
+  }
+  if (laNgayISO(tu) !== laNgayISO(den) || (laNgayISO(tu) && (tu > den || Date.parse(den) - Date.parse(tu) > 40 * 86400000)))
+    throw new LoiXacThuc(400, "ky-bao-cao-khong-hop-le");
+
+  /* Kỳ báo cáo vắt qua tháng trước (báo cáo tuần đầu tháng): dựng thêm bảng
+     tháng trước, chỉ để cộng những ngày trong kỳ. */
+  const bang_them = [];
+  if (laNgayISO(tu) && tu.slice(0, 7) < ky) {
+    const kt = await dungBangDonHang(env, tu.slice(0, 7), null, rid);
+    bang_them.push(kt.bang);
+  }
+  let pt;
+  try {
+    pt = await env.REPORT_ENGINE.phanTich(kq.bang, { ky, hom_nay: homNay, cho_duyet: ra.dem,
+      da_kiem: dk.val || {}, tu: laNgayISO(tu) ? tu : null, den: laNgayISO(den) ? den : null, bang_them });
+  } catch (e) {
+    throw new LoiXacThuc(503, "engine-loi-phan-tich:" + (e && e.message));
+  }
+  nhatKy({ rid, duong: "/api/phan-tich", ky, tu, den, dong_am: pt.co.dong_am_tong.so_dong,
            ty_suat_cao: pt.co.ty_suat_cao_tong.so_dong });
   return { ...pt, nhan_xet, loi_nhan_xet,
     loi_nguon_crm: kq.loi_nguon_crm || null, loi_nguon_kpi: kq.loi_nguon_kpi || null };
@@ -2974,8 +2997,10 @@ const datNhanXet = boc("quantri", async ({ nguoi, request, env, rid }) => {
   if (!noi) throw new LoiXacThuc(400, "thieu-noi-dung");
   if (noi.length > 30000) throw new LoiXacThuc(400, "noi-dung-qua-dai");
   const may = typeof than.may === "string" ? than.may.slice(0, 40) : null;
+  const kyBc = laNgayISO(than.tu) && laNgayISO(than.den) ? { tu: than.tu, den: than.den } : {};
+  const loai = typeof than.loai === "string" ? than.loai.slice(0, 40) : null;
   const r = await ghiDb(DUONG_NHAN_XET + "/" + ky + "/" + ngay,
-    { noi_dung: noi, may, boi: nguoi.email || nguoi.uid, luc: { ".sv": "timestamp" } }, env);
+    { noi_dung: noi, may, loai, ...kyBc, boi: nguoi.email || nguoi.uid, luc: { ".sv": "timestamp" } }, env);
   if (!r.ok) throw new LoiXacThuc(503, "khong-ghi-duoc-nhan-xet:" + chiTietLoi(r));
   nhatKy({ rid, uid: nguoi.uid, duong: "/api/phan-tich/nhan-xet", ky, ngay, dai: noi.length });
   return { ghi: true, ky, ngay };

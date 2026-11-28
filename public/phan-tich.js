@@ -123,9 +123,10 @@
   /* Cột ô tích đứng ĐẦU hàng (29/11/2026): người đọc từ trái sang, tích ngay
      chỗ mắt đang nhìn, không phải kéo ngang tìm nút cuối bảng. */
   const COT_KIEM = ["Đã xem", (r) => (r.khoa ? nutDaKiem(r) : ""), "kiem"];
-  const NGUON = { "misa-mua": "giá mua MISA", "sua-tay": "sửa tay", "ton-kho": "tồn kho", "tracking": "bảng giá" };
+  /* "sửa tay" KHÔNG ghi nhãn (chủ dự án 29/11/2026) — các nguồn khác giữ. */
+  const NGUON = { "misa-mua": "giá mua MISA", "ton-kho": "tồn kho", "tracking": "bảng giá" };
   const LOAI = { "ban-lo": "Bán dưới giá nhập", "qua-tang-0d": "Quà tặng 0đ", "tra-lai": "Hàng trả lại" };
-  const giaNhap = (r) => nghin(r.gia_nhap) + (r.nguon_gia ? " (" + (NGUON[r.nguon_gia] || r.nguon_gia) + ")" : "");
+  const giaNhap = (r) => nghin(r.gia_nhap) + (NGUON[r.nguon_gia] ? " (" + NGUON[r.nguon_gia] + ")" : "");
   const ai = (r) => [r.line, r.nhan_vien].filter(Boolean).join(" · ");
   const hang = (r) => r.ten + (r.ma ? " — " + r.ma : "");
 
@@ -175,9 +176,26 @@
     if (d.nhan_xet && d.nhan_xet.noi_dung) veNhanXet(o, d.nhan_xet);
     else o.appendChild(el("p", "viDu", "Chưa có lời nhận xét của Claude Code cho tháng này — lượt 10h00 trên máy Mac sẽ viết."));
 
+    /* Kỳ báo cáo (CN: tuần; T3/T5: từ lần báo cáo trước) */
+    const kb = d.ky_bao_cao;
+    if (kb) {
+      const kK = khoi(o, "Kỳ báo cáo " + ngayVN(kb.tu) + " – " + ngayVN(kb.den) + " (" + kb.so_ngay + " ngày, nghìn đ)");
+      const h = el("div", "hangThe");
+      the(h, "Doanh số", nghin(kb.tong.doanh_so), kb.tong.so_don + " đơn · TB " + nghin(kb.tong.doanh_so_tb_ngay) + "/ngày");
+      the(h, "Lợi nhuận", nghin(kb.tong.loi_nhuan), "tỉ suất " + pt(kb.tong.ty_suat_pt)
+        + (kb.tong.dong_thieu_ln ? " · " + kb.tong.dong_thieu_ln + " dòng thiếu giá" : ""));
+      the(h, "Quy đổi", nghin(kb.tong.quy_doi), "");
+      kK.appendChild(h);
+      const cotKy = (ten, lay) => [[ten, lay], ["Đơn", (r) => r.so_don, 1], ["Doanh số", (r) => nghin(r.doanh_so), 1],
+        ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Tỉ suất", (r) => pt(r.ty_suat_pt), 1], ["Quy đổi", (r) => nghin(r.quy_doi), 1]];
+      bang(kK, cotKy("Line", (r) => r.line), kb.theo_line || []);
+      bang(kK, cotKy("Nhân viên", (r) => r.nhan_vien), kb.theo_nhan_vien || []);
+      bang(kK, cotKy("Ngày", (r) => ngayVN(r.ngay)), kb.theo_ngay || []);
+    }
+
     /* Tổng quan */
     const t = d.tong || {};
-    const kTong = khoi(o, "Tổng quan (nghìn đ)");
+    const kTong = khoi(o, "Lũy kế tháng (nghìn đ)");
     const hang4 = el("div", "hangThe");
     the(hang4, "Doanh số", nghin(t.doanh_so), (t.so_don || 0) + " đơn · cùng kỳ tháng trước " + vs(t.vs_thang_truoc_mtd_pt));
     the(hang4, "Lợi nhuận", nghin(t.loi_nhuan), "tỉ suất " + pt(t.ty_suat_pt)
@@ -209,6 +227,7 @@
     const kAm = khoi(o, "Dòng làm doanh số quy đổi âm — " + ta.so_dong + " dòng, lợi nhuận " + nghin(ta.loi_nhuan),
       Object.entries(ta.theo_loai || {}).map(([l, x]) => (LOAI[l] || l) + ": " + x.so_dong + " dòng, " + nghin(x.loi_nhuan)).join(" · ")
       + (am.chiet_khau && am.chiet_khau.so_dong ? " · Chiết khấu gộp (không phải mã hàng): " + am.chiet_khau.so_dong + " dòng, " + nghin(am.chiet_khau.tien) : "")
+      + (am.tra_lai && am.tra_lai.so_dong ? " · Hàng trả lại (bù trừ đơn gốc, không liệt kê): " + am.tra_lai.so_dong + " dòng, " + nghin(am.tra_lai.loi_nhuan) : "")
       + (d.da_an && d.da_an.dong_am ? " · Đang ẩn " + d.da_an.dong_am + " dòng đã kiểm tra." : ""));
     bang(kAm, [
       COT_KIEM, ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
@@ -226,8 +245,7 @@
       COT_KIEM, ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
       ["Giá bán", (r) => nghin(r.gia_ban), 1], ["Giá nhập", giaNhap, 1],
       ["Tỉ suất / ngưỡng", (r) => pt(r.ty_suat_pt) + " / " + pt(r.nguong_pt), 1], ["Lãi vượt", (r) => nghin(r.lai_vuot), 1],
-      ["Ghi chú", (r) => (r.don_co_chiet_khau ? "đơn có chiết khấu, tỉ suất cả đơn " + pt(r.ty_suat_don_pt) : "")
-        + (r.da_sua_tay ? (r.don_co_chiet_khau ? " · " : "") + "giá đã sửa tay" : "")],
+      ["Ghi chú", (r) => (r.don_co_chiet_khau ? "đơn có chiết khấu, tỉ suất cả đơn " + pt(r.ty_suat_don_pt) : "")],
     ], am.ty_suat_cao || []);
 
     /* Nhân viên */

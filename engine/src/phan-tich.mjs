@@ -104,6 +104,53 @@ const raDs = (bo, n) => [...bo.values()]
   .sort((a, b) => b.doanh_so - a.doanh_so)
   .slice(0, n || Infinity);
 
+/** Số của KỲ BÁO CÁO — chủ dự án chốt 29/11/2026: báo cáo chạy sáng Chủ nhật
+ *  (báo cáo tuần: 7 ngày tới hôm qua) và sáng thứ Ba, thứ Năm (từ ngày làm
+ *  báo cáo gần nhất tới hôm qua). Kỳ có thể vắt qua hai tháng, nên nhận MỌI
+ *  bảng tháng chạm tới và chỉ cộng những ngày nằm trong [tu, den]. Cộng lại
+ *  từ dòng đã tính (lợi nhuận, quy đổi của `kpi.mjs`), không tính lại tiền. */
+function kyBaoCao(bangs, tu, den) {
+  const laNgay = (x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+  if (!laNgay(tu) || !laNgay(den) || tu > den) return null;
+  const tong = { doanh_so: 0, loi_nhuan: 0, quy_doi: 0, so_don: 0, dong_thieu_ln: 0 };
+  const line = new Map(), nv = new Map(), ngay = [];
+  const cong1 = (o, don) => {
+    o.so_don++;
+    for (const d of don.dong || []) {
+      o.doanh_so = lamTron(o.doanh_so + (Number(d.tong_ban) || 0));
+      if (d.loi_nhuan === null || d.loi_nhuan === undefined) o.dong_thieu_ln++;
+      else o.loi_nhuan = lamTron(o.loi_nhuan + Number(d.loi_nhuan));
+      if (laSo(so(d.doanh_so_quy_doi))) o.quy_doi = lamTron(o.quy_doi + Number(d.doanh_so_quy_doi));
+    }
+    if (don.bonus && laSo(Number(don.bonus.tien))) o.loi_nhuan = lamTron(o.loi_nhuan + Number(don.bonus.tien));
+    if (laSo(so(don.quy_doi_bonus))) o.quy_doi = lamTron(o.quy_doi + Number(don.quy_doi_bonus));
+  };
+  const moi = (them) => ({ ...them, doanh_so: 0, loi_nhuan: 0, quy_doi: 0, so_don: 0, dong_thieu_ln: 0 });
+  for (const b of bangs) {
+    for (const ng of (b && Array.isArray(b.ngay) ? b.ngay : [])) {
+      if (ng.ngay < tu || ng.ngay > den) continue;
+      const n = moi({ ngay: ng.ngay });
+      for (const don of ng.don || []) {
+        cong1(tong, don); cong1(n, don);
+        const l = don.line || "—", v = don.nhan_vien || "_chua_xac_dinh";
+        if (!line.has(l)) line.set(l, moi({ line: l }));
+        if (!nv.has(v)) nv.set(v, moi({ nhan_vien: v, line: don.line || null }));
+        cong1(line.get(l), don); cong1(nv.get(v), don);
+      }
+      ngay.push(n);
+    }
+  }
+  const tySuatO = (o) => ({ ...o, ty_suat_pt: tySuat(o.loi_nhuan, o.doanh_so) });
+  const soNgay = Math.round((Date.parse(den) - Date.parse(tu)) / 86400000) + 1;
+  return {
+    tu, den, so_ngay: soNgay, so_ngay_co_don: ngay.length,
+    tong: { ...tySuatO(tong), doanh_so_tb_ngay: ngay.length ? lamTron(tong.doanh_so / ngay.length) : null },
+    theo_line: [...line.values()].map(tySuatO).sort((a, b) => b.doanh_so - a.doanh_so),
+    theo_nhan_vien: [...nv.values()].map(tySuatO).sort((a, b) => b.quy_doi - a.quy_doi),
+    theo_ngay: ngay.sort((a, b) => (a.ngay < b.ngay ? -1 : 1)).map(tySuatO),
+  };
+}
+
 /** Báo cáo phân tích của MỘT kỳ.
  *
  *  `bang` — bảng đơn đã dựng trọn của tab [Tổng hợp] (mọi line).
@@ -119,6 +166,7 @@ export function phanTich(bang, tuyChon) {
   const homNay = typeof tc.hom_nay === "string" ? tc.hom_nay : null;
   const dk = tc.da_kiem && typeof tc.da_kiem === "object" ? tc.da_kiem : {};
   const daAn = { dong_am: 0, ty_suat_cao: 0 };
+  const traLai = { so_dong: 0, loi_nhuan: 0 };
 
   const nhanVien = new Map(), nganh = new Map(), hang = new Map(), matHang = new Map();
   const dongAm = [], tySuatCao = [];
@@ -150,8 +198,12 @@ export function phanTich(bang, tuyChon) {
 
         const ln = so(d.loi_nhuan);
         const anDi = daKiem(dk, d);
-        if (laSo(ln) && ln < 0 && anDi) daAn.dong_am++;
-        if (laSo(ln) && ln < 0 && !anDi) {
+        /* Hàng trả lại KHÔNG vào danh sách âm — chủ dự án chốt 29/11/2026: nó
+           là phần bù trừ của đơn gốc (lợi nhuận = −lãi đơn gốc, `btl.mjs`),
+           không phải một lần bán làm âm doanh số. Chỉ đếm riêng. */
+        if (laSo(ln) && ln < 0 && d.la_btl) { traLai.so_dong++; traLai.loi_nhuan = lamTron(traLai.loi_nhuan + ln); }
+        else if (laSo(ln) && ln < 0 && anDi) daAn.dong_am++;
+        else if (laSo(ln) && ln < 0) {
           const loai = loaiDongAm(d);
           dongAm.push({ ...tomDong(ng, don, d), loai });
           const a = amTheoLoai[loai] || (amTheoLoai[loai] = { so_dong: 0, loi_nhuan: 0 });
@@ -259,10 +311,12 @@ export function phanTich(bang, tuyChon) {
       dong_am: dongAm.slice(0, TRAN_DS),
       dong_am_tong: { so_dong: dongAm.length, loi_nhuan: lamTron(dongAm.reduce((s, x) => s + (x.loi_nhuan || 0), 0)), theo_loai: amTheoLoai },
       chiet_khau: chietKhau,
+      tra_lai: traLai,
       ty_suat_cao: tySuatCao.slice(0, TRAN_DS),
       ty_suat_cao_tong: { so_dong: tySuatCao.length, lai_vuot: lamTron(tySuatCao.reduce((s, x) => s + x.lai_vuot, 0)) },
     },
     chua_co_gia: { so_dong: so(tg.chua_co_gia) || 0, theo_ly_do: tg.theo_ly_do || {} },
     cho_duyet: tc.cho_duyet || null,
+    ky_bao_cao: kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu, tc.den),
   };
 }

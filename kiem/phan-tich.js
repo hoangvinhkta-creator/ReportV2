@@ -120,12 +120,14 @@ const GOC = path.resolve(__dirname, '..');
     const loai = Object.fromEntries(kq.co.dong_am.map((x) => [x.ten, x.loai]));
     ok('bán dưới giá nhập → "ban-lo"', loai['Bán lỗ'], 'ban-lo');
     ok('quà 0đ → "qua-tang-0d"', loai['Quà 0đ'], 'qua-tang-0d');
-    ok('hàng trả lại → "tra-lai"', loai['Trả lại'], 'tra-lai');
+    /* Chốt 29/11/2026: hàng trả lại là bù trừ đơn gốc, không phải doanh số âm. */
+    ok('hàng trả lại KHÔNG vào danh sách âm', 'Trả lại' in loai, false);
+    ok('…chỉ đếm riêng', kq.co.tra_lai, { so_dong: 1, loi_nhuan: -900000 });
     ok('chiết khấu gộp KHÔNG nằm trong danh sách mã', 'Chiết khấu' in loai, false);
     ok('…mà đứng riêng một dòng tổng', kq.co.chiet_khau, { so_dong: 1, tien: -1000000 });
-    ok('xếp âm nhiều nhất trước', kq.co.dong_am[0].ten, 'Trả lại');
+    ok('xếp âm nhiều nhất trước', kq.co.dong_am[0].ten, 'Bán lỗ');
     ok('tổng theo loại', kq.co.dong_am_tong.theo_loai['ban-lo'], { so_dong: 1, loi_nhuan: -600000 });
-    ok('tổng', [kq.co.dong_am_tong.so_dong, kq.co.dong_am_tong.loi_nhuan], [3, -1800000]);
+    ok('tổng', [kq.co.dong_am_tong.so_dong, kq.co.dong_am_tong.loi_nhuan], [2, -900000]);
   }
 
   console.log('\nC) "Ngày xét" là ngày có đơn gần nhất TRƯỚC hôm nay');
@@ -152,13 +154,27 @@ const GOC = path.resolve(__dirname, '..');
   console.log('\nE) Nhân viên, ngành, việc còn chờ');
   {
     const chi = kq.theo_nhan_vien.find((x) => x.nhan_vien === 'Chi');
-    ok('nhân viên đếm dòng âm và dòng lãi dày', [chi.dong_am, chi.dong_ty_suat_cao], [3, 1]);
+    ok('nhân viên đếm dòng âm và dòng lãi dày', [chi.dong_am, chi.dong_ty_suat_cao], [2, 1]);
     ok('doanh số nhân viên gồm cả chiết khấu (doanh số thuần)',
        kq.theo_nhan_vien.find((x) => x.nhan_vien === 'Bình').doanh_so, 19000000);
     ok('bộ đếm Chờ duyệt đi kèm nguyên vẹn', kq.cho_duyet, { tong: 7, gia_nhap: 4 });
     ok('dòng còn thiếu giá', kq.chua_co_gia.so_dong, 3);
     ok('ngành: chiết khấu và phụ phí không phải mặt hàng',
        kq.theo_nganh.reduce((s, x) => s + x.so_luong, 0), 8);
+  }
+
+  console.log('\nE2) Kỳ báo cáo (CN: tuần; T3/T5: từ lần báo cáo trước) — vắt được qua hai tháng');
+  {
+    const thangTruoc = { ngay: [{ ngay: '2026-10-31', don: [{ so_ct: 'X', line: 'Tân Á', nhan_vien: 'Chi',
+      dong: [dong('Cũ', { tong_ban: 1000000, loi_nhuan: 100000, doanh_so_quy_doi: 2000000 })] }] },
+      { ngay: '2026-10-20', don: [{ so_ct: 'Y', line: 'Tân Á', nhan_vien: 'Chi', dong: [dong('Ngoài kỳ', { tong_ban: 7 })] }] }] };
+    const r = P.phanTich(JSON.parse(JSON.stringify(bang)),
+      { tu: '2026-10-31', den: '2026-11-26', bang_them: [thangTruoc] });
+    const k = r.ky_bao_cao;
+    ok('đúng khoảng ngày', [k.tu, k.den, k.so_ngay], ['2026-10-31', '2026-11-26', 27]);
+    ok('chỉ cộng ngày trong kỳ (31/10 + 26/11)', k.so_ngay_co_don, 2);
+    ok('doanh số kỳ', k.tong.doanh_so, 1000000 + 30000000 + 19000000);
+    ok('không có tu/den → không có kỳ', kq.ky_bao_cao, null);
   }
 
   console.log('\nF) Không rò dữ liệu khách — JSON này đi sang AI');
