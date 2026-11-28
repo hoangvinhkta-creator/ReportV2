@@ -41,8 +41,10 @@ export const BOI_TY_SUAT_CAO = 1.3;
 /** Shopee có NGƯỠNG RIÊNG — chủ dự án chốt 29/11/2026. Giá bán Shopee gồm cả
  *  phí sàn, nên lợi nhuận tính trên giá bán thường 40–70% và ngưỡng 1,3 × hệ
  *  số gắn cờ 725 dòng một tháng — không ai đọc hết, tức không phát hiện được
- *  gì. Shopee chỉ bị gắn cờ khi tỉ suất ≥ 20% HOẶC lãi của dòng > 1.500.000 đ. */
-export const NGUONG_RIENG = { Shopee: { ty_suat_pt: 20, lai_dong: 1_500_000 } };
+ *  gì. Shopee chỉ bị gắn cờ khi tỉ suất VƯỢT 20% — chỉ một điều kiện (chủ dự
+ *  án sửa lại 29/11/2026: bản "hoặc lãi dòng > 1,5 triệu" gắn cờ cả máy sấy
+ *  tỉ suất 11%). */
+export const NGUONG_RIENG = { Shopee: { ty_suat_pt: 20 } };
 /** Trần độ dài danh sách gắn cờ: đủ cho một tháng thật, không phình JSON. */
 const TRAN_DS = 200;
 const TOP = 15;
@@ -162,7 +164,7 @@ export function phanTich(bang, tuyChon) {
           const ts = ln * 100 / ds;
           const rieng = NGUONG_RIENG[don.line];
           const nguong = rieng ? rieng.ty_suat_pt : hs * BOI_TY_SUAT_CAO;
-          const vuot = rieng ? (ts >= rieng.ty_suat_pt || ln > rieng.lai_dong) : ts >= nguong;
+          const vuot = rieng ? ts > rieng.ty_suat_pt : ts >= nguong;
           if (vuot && anDi) daAn.ty_suat_cao++;
           if (vuot && !anDi) {
             const lnDon = so(don.loi_nhuan), dsDon = so(don.tong_ban);
