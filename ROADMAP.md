@@ -26,6 +26,21 @@ P2/P3 (LINE, đối chiếu, bố cục) vẫn nằm nguyên bên dưới mục 
 trên đây chỉ tóm lại đúng trạng thái ĐANG ĐÚNG hôm nay, không phải nhật
 ký từng lượt.
 
+**LƯỢT 28/11/2026 — NHẬP SỔ TỰ ĐỘNG 18H00, ĐẨY SHEET CHẠY NGAY SAU ĐÓ.**
+Chủ dự án chốt: (1) máy Mac tự tải "Sổ chi tiết bán hàng" từ MISA (Xuất
+Excel dạng DỮ LIỆU — dạng mẫu in có đầu trang công ty, sai bố cục) và tải
+lên màn Nhập sổ lúc 18h00; máy tắt thì 9h00 sáng hôm sau; ngày 1–5 nhập
+thêm tháng trước. Script nằm ở `~/ReportV2/tu-dong/` trên máy chủ dự án,
+NGOÀI repo (`.git/info/exclude`) vì giữ phiên đăng nhập MISA và report.
+(2) BỎ cron 17h30 (`crons = []`) — nó chạy trước 18h00 nên Sheet luôn
+chậm một ngày. Sau lượt nhập sổ, script hỏi `GET /api/day-sheet/ke-hoach`
+(kỳ hiện tại + kỳ trước × mọi line theo `bc/quyetdinh/line.thu_tu`) rồi gọi
+`POST /api/day-sheet` từng cặp, mỗi cặp một request. Khác cron cũ một chỗ:
+lỗi KHÔNG phải của Google (nguồn giá/KPI hỏng) không còn ghi `day_loi` lên
+Firebase — script báo bằng thông báo trên máy Mac và nhật ký.
+
+---
+
 **LƯỢT 29/09/2026 (b) — BỎ NÚT SỬA; BẤM THẲNG VÀO Ô.** Cột "Sửa" bỏ (bảng
 20 → 19 cột). Quản trị bấm vào ô Giá nhập hoặc Nơi nhập là mở sửa cả hai ô
 của dòng, con trỏ đặt đúng ô vừa bấm; rời dòng tự lưu như cũ. Quản lí không
@@ -767,8 +782,9 @@ tháng ít ngày hơn tháng trước không để mảng xám thừa nằm lạ
 Dải tô do Engine tính (`bang_ngay`) — Gateway không đếm lại, vì hai bản đếm
 lệch một hàng là mảng xám trượt khỏi dữ liệu.
 
-Chạy tự động **17h30 giờ VN mỗi ngày** (`crons = ["30 10 * * *"]`, UTC+7),
-đẩy kỳ hiện tại VÀ kỳ liền trước, cộng nút "Đẩy sang Sheet" trên dải setup.
+~~Chạy tự động **17h30 giờ VN mỗi ngày**~~ — thay 28/11/2026: chạy ngay
+sau lượt nhập sổ tự động 18h00 (xem LƯỢT 28/11/2026 ở đầu file), vẫn đẩy
+kỳ hiện tại VÀ kỳ liền trước, cộng nút "Đẩy sang Sheet" trên dải setup.
 Chỉ vai `quantri`. Nguồn giá hoặc KPI hỏng thì **KHÔNG đẩy** — đè bộ số đúng
 bằng một bộ thiếu giá vốn thì trên Sheet không có gì nói là thiếu.
 

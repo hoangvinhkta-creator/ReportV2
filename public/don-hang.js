@@ -1770,7 +1770,8 @@
   /* ================= Dải đẩy sang Google Sheet (13/09/2026) =================
    *
    * Chủ dự án chốt: mỗi tháng tạo một Sheet mới cho từng nhân viên, dán link
-   * vào đây một lần, rồi 17h30 hằng ngày app tự ghi sang.
+   * vào đây một lần, rồi app tự ghi sang mỗi ngày — ngay sau lượt nhập sổ
+   * tự động 18h00 (máy tắt thì 9h00 sáng hôm sau).
    *
    * LUẬT SỐ 1: ô này chỉ NHẬN một chuỗi và GỬI nó đi. Không một ô nào của
    * bảng được dựng ở đây — Engine dựng toàn bộ ma trận
@@ -1821,7 +1822,7 @@
     nut.type = "button";
     nut.disabled = !(cai && cai.link);
     nut.title = cai && cai.link
-      ? "Ghi ngay bộ số đang xem sang Sheet. Lượt tự động vẫn chạy 17h30 mỗi ngày."
+      ? "Ghi ngay bộ số đang xem sang Sheet. Lượt tự động chạy ngay sau lượt nhập sổ 18h00 mỗi ngày."
       : "Dán link ở ô bên trái trước đã.";
     nut.addEventListener("click", () => dayNgay(dai, nut));
     dai.appendChild(nut);
