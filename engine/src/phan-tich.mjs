@@ -37,6 +37,12 @@
 
 /** Ngưỡng "cao bất thường" — bội số của hệ số quy đổi. Chủ dự án chốt. */
 export const BOI_TY_SUAT_CAO = 1.3;
+
+/** Shopee có NGƯỠNG RIÊNG — chủ dự án chốt 29/11/2026. Giá bán Shopee gồm cả
+ *  phí sàn, nên lợi nhuận tính trên giá bán thường 40–70% và ngưỡng 1,3 × hệ
+ *  số gắn cờ 725 dòng một tháng — không ai đọc hết, tức không phát hiện được
+ *  gì. Shopee chỉ bị gắn cờ khi tỉ suất ≥ 20% HOẶC lãi của dòng > 1.500.000 đ. */
+export const NGUONG_RIENG = { Shopee: { ty_suat_pt: 20, lai_dong: 1_500_000 } };
 /** Trần độ dài danh sách gắn cờ: đủ cho một tháng thật, không phình JSON. */
 const TRAN_DS = 200;
 const TOP = 15;
@@ -58,6 +64,7 @@ function loaiDongAm(d) {
 /** Tóm tắt MỘT dòng cho danh sách gắn cờ — chỉ trường hàng hoá và tiền. */
 function tomDong(ng, don, d) {
   return {
+    khoa: d.khoa || null,
     so_ct: don.so_ct, ngay: ng.ngay, line: don.line || null, nhan_vien: don.nhan_vien || null,
     ten: d.ma_san_pham, ma: d.ma_hien || d.ma_bang_gia || null,
     sl: Number(d.so_luong) || 0, gia_ban: so(d.gia_ban), gia_nhap: so(d.gia_nhap),
@@ -78,6 +85,18 @@ function cong(bo, khoa, them, d) {
   return o;
 }
 
+/** Dòng người đã bấm "Đã kiểm tra" (chủ dự án chốt 29/11/2026) — ẩn khỏi
+ *  danh sách gắn cờ để mỗi sáng chỉ còn chuyện MỚI. Ẩn đúng khi giá nhập và
+ *  doanh số của dòng còn y như lúc bấm: một bên đổi là hiện lại, vì người đã
+ *  kiểm trên hai con số cũ — cùng luật "Giữ giá sổ" của Chờ duyệt. */
+function daKiem(dk, d) {
+  const g = dk && d.khoa ? dk[d.khoa] : null;
+  if (!g || typeof g !== "object") return false;
+  const bang = (a, b) => (a === null || a === undefined ? b === null || b === undefined
+    : Math.abs(Number(a) - Number(b)) < 0.5);
+  return bang(g.gia_nhap, d.gia_nhap) && bang(g.tong_ban, d.tong_ban);
+}
+
 const raDs = (bo, n) => [...bo.values()]
   .map((o) => ({ ...o, ty_suat_pt: tySuat(o.loi_nhuan, o.doanh_so) }))
   .sort((a, b) => b.doanh_so - a.doanh_so)
@@ -96,6 +115,8 @@ export function phanTich(bang, tuyChon) {
   if (!bang || !Array.isArray(bang.ngay)) throw new Error("phan-tich: thiếu bảng đơn");
   const tk = bang.tom_tat_kpi || {};
   const homNay = typeof tc.hom_nay === "string" ? tc.hom_nay : null;
+  const dk = tc.da_kiem && typeof tc.da_kiem === "object" ? tc.da_kiem : {};
+  const daAn = { dong_am: 0, ty_suat_cao: 0 };
 
   const nhanVien = new Map(), nganh = new Map(), hang = new Map(), matHang = new Map();
   const dongAm = [], tySuatCao = [];
@@ -126,7 +147,9 @@ export function phanTich(bang, tuyChon) {
         if (!mh.ma && (d.ma_hien || d.ma_bang_gia)) mh.ma = d.ma_hien || d.ma_bang_gia;
 
         const ln = so(d.loi_nhuan);
-        if (laSo(ln) && ln < 0) {
+        const anDi = daKiem(dk, d);
+        if (laSo(ln) && ln < 0 && anDi) daAn.dong_am++;
+        if (laSo(ln) && ln < 0 && !anDi) {
           const loai = loaiDongAm(d);
           dongAm.push({ ...tomDong(ng, don, d), loai });
           const a = amTheoLoai[loai] || (amTheoLoai[loai] = { so_dong: 0, loi_nhuan: 0 });
@@ -137,8 +160,11 @@ export function phanTich(bang, tuyChon) {
         const hs = so(d.he_so_pt);
         if (laSo(ln) && ln > 0 && ds > 0 && laSo(hs) && hs > 0 && !d.la_btl) {
           const ts = ln * 100 / ds;
-          const nguong = hs * BOI_TY_SUAT_CAO;
-          if (ts >= nguong) {
+          const rieng = NGUONG_RIENG[don.line];
+          const nguong = rieng ? rieng.ty_suat_pt : hs * BOI_TY_SUAT_CAO;
+          const vuot = rieng ? (ts >= rieng.ty_suat_pt || ln > rieng.lai_dong) : ts >= nguong;
+          if (vuot && anDi) daAn.ty_suat_cao++;
+          if (vuot && !anDi) {
             const lnDon = so(don.loi_nhuan), dsDon = so(don.tong_ban);
             tySuatCao.push({
               ...tomDong(ng, don, d),
@@ -223,7 +249,8 @@ export function phanTich(bang, tuyChon) {
   const tg = bang.tom_tat_gia || {};
   return {
     ky: tc.ky || null, hom_nay: homNay,
-    nguong: { boi_ty_suat_cao: BOI_TY_SUAT_CAO },
+    nguong: { boi_ty_suat_cao: BOI_TY_SUAT_CAO, rieng: NGUONG_RIENG },
+    da_an: daAn,
     tong, ngay_xet, theo_ngay: theoNgay, theo_line: theoLine, theo_nhan_vien: nv,
     theo_nganh: raDs(nganh, TOP), theo_hang: raDs(hang, TOP), mat_hang_top: raDs(matHang, TOP),
     co: {

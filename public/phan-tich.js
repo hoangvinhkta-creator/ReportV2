@@ -40,6 +40,33 @@
   }
 
   let ky = "";
+  let kyDangXem = null;
+
+  /* Ô "Đã kiểm tra" (29/11/2026): gửi khoá dòng + hai con số đang thấy;
+     Engine quyết dòng nào ẩn ở các lượt sau. */
+  function nutDaKiem(r) {
+    const n = el("button", "nutNho", "✓ Đã kiểm tra");
+    n.type = "button";
+    n.title = "Ẩn dòng này khỏi các báo cáo sau — hiện lại nếu giá nhập hoặc doanh số của dòng đổi";
+    n.addEventListener("click", async () => {
+      n.disabled = true;
+      try {
+        const user = firebase.auth().currentUser;
+        const token = await user.getIdToken();
+        const res = await fetch("/api/phan-tich/da-kiem", { method: "POST", cache: "no-store",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ ky: kyDangXem, khoa: r.khoa, gia_nhap: r.gia_nhap, tong_ban: r.tong_ban }) });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const tr = n.closest("tr");
+        if (tr) tr.classList.add("daKiem");
+        n.textContent = "Đã ẩn";
+      } catch (e) {
+        n.disabled = false;
+        n.textContent = "Lỗi — thử lại";
+      }
+    });
+    return n;
+  }
 
   /* ---------- mảnh vẽ ---------- */
 
@@ -61,7 +88,12 @@
     const tb = el("tbody");
     for (const r of ds) {
       const h = el("tr", lop ? lop(r) : null);
-      for (const [, lay, so] of cot) h.appendChild(el("td", so ? "oSo" : null, lay(r)));
+      for (const [, lay, so] of cot) {
+        const v = lay(r);
+        const td = el("td", so ? "oSo" : null, v instanceof Node ? null : v);
+        if (v instanceof Node) td.appendChild(v);
+        h.appendChild(td);
+      }
       tb.appendChild(h);
     }
     if (!ds.length) {
@@ -110,6 +142,7 @@
   function veTatCa(d) {
     const o = $("noiDungPhanTich");
     o.innerHTML = "";
+    kyDangXem = d.ky;
     $("tieuDePhanTich").textContent = "Phân tích doanh số " + (d.ky ? d.ky.slice(5) + "/" + d.ky.slice(0, 4) : "");
 
     const cd = d.cho_duyet;
@@ -163,24 +196,28 @@
     const ta = am.dong_am_tong || { so_dong: 0, loi_nhuan: 0, theo_loai: {} };
     const kAm = khoi(o, "Dòng làm doanh số quy đổi âm — " + ta.so_dong + " dòng, lợi nhuận " + nghin(ta.loi_nhuan),
       Object.entries(ta.theo_loai || {}).map(([l, x]) => (LOAI[l] || l) + ": " + x.so_dong + " dòng, " + nghin(x.loi_nhuan)).join(" · ")
-      + (am.chiet_khau && am.chiet_khau.so_dong ? " · Chiết khấu gộp (không phải mã hàng): " + am.chiet_khau.so_dong + " dòng, " + nghin(am.chiet_khau.tien) : ""));
+      + (am.chiet_khau && am.chiet_khau.so_dong ? " · Chiết khấu gộp (không phải mã hàng): " + am.chiet_khau.so_dong + " dòng, " + nghin(am.chiet_khau.tien) : "")
+      + (d.da_an && d.da_an.dong_am ? " · Đang ẩn " + d.da_an.dong_am + " dòng đã kiểm tra." : ""));
     bang(kAm, [
       ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
       ["SL", (r) => r.sl, 1], ["Giá bán", (r) => nghin(r.gia_ban), 1], ["Giá nhập", giaNhap, 1],
       ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Loại", (r) => LOAI[r.loai] || r.loai],
+      ["", (r) => (r.khoa ? nutDaKiem(r) : "")],
     ], am.dong_am || [], (r) => (r.loai === "ban-lo" ? "hangCham" : null));
 
     /* Cờ 2 — tỉ suất cao bất thường */
     const tc = am.ty_suat_cao_tong || { so_dong: 0, lai_vuot: 0 };
     const kCao = khoi(o, "Tỉ suất lợi nhuận cao bất thường — " + tc.so_dong + " dòng, lãi vượt " + nghin(tc.lai_vuot),
       "Gắn cờ khi tỉ suất của dòng ≥ " + ((d.nguong && d.nguong.boi_ty_suat_cao) || 1.3).toLocaleString("vi-VN")
-      + " × hệ số quy đổi của dòng (Nội thành 2%, gia dụng 8%, Tín Phát 7,5%, line khác 5,5%). Lãi dày bất thường thường là giá nhập sai.");
+      + " × hệ số quy đổi của dòng (Nội thành 2%, gia dụng 8%, Tín Phát 7,5%, line khác 5,5%); riêng Shopee: tỉ suất ≥ 20% hoặc lãi dòng > 1,5 triệu. Lãi dày bất thường thường là giá nhập sai."
+      + (d.da_an && d.da_an.ty_suat_cao ? " Đang ẩn " + d.da_an.ty_suat_cao + " dòng đã kiểm tra." : ""));
     bang(kCao, [
       ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
       ["Giá bán", (r) => nghin(r.gia_ban), 1], ["Giá nhập", giaNhap, 1],
       ["Tỉ suất / ngưỡng", (r) => pt(r.ty_suat_pt) + " / " + pt(r.nguong_pt), 1], ["Lãi vượt", (r) => nghin(r.lai_vuot), 1],
       ["Ghi chú", (r) => (r.don_co_chiet_khau ? "đơn có chiết khấu, tỉ suất cả đơn " + pt(r.ty_suat_don_pt) : "")
         + (r.da_sua_tay ? (r.don_co_chiet_khau ? " · " : "") + "giá đã sửa tay" : "")],
+      ["", (r) => (r.khoa ? nutDaKiem(r) : "")],
     ], am.ty_suat_cao || []);
 
     /* Nhân viên */

@@ -2888,6 +2888,9 @@ const datGiuGia = boc(true, async ({ nguoi, request, env, rid }) => {
  * không phải publish rules tay trên Console. Firebase dùng chung với app
  * Marketing; một nhánh mới chưa publish rules là một nhánh có thể đang mở. */
 const DUONG_NHAN_XET = "bc/quyetdinh/phan-tich";
+/* Dấu "Đã kiểm tra" trên dòng gắn cờ (29/11/2026) — quyết định về MỘT DÒNG,
+   khoá dòng của Engine, theo kỳ. */
+const DUONG_DA_KIEM = "bc/quyetdinh/da-kiem";
 
 function ngayHomNayVN() {
   const t = new Date(Date.now() + 7 * 3600 * 1000);
@@ -2903,13 +2906,18 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
   if (!env.REPORT_ENGINE || !env.REPORT_ENGINE.phanTich)
     throw new LoiXacThuc(503, "engine-chua-co-phan-tich");
 
-  const [{ kq, ra }, nx] = await Promise.all([
+  const [{ kq, ra }, nx, dk] = await Promise.all([
     tinhChoDuyet(env, ky, rid),
     docDb(DUONG_NHAN_XET + "/" + ky, env),
+    docDb(DUONG_DA_KIEM + "/" + ky, env),
   ]);
+  /* Đọc dấu "Đã kiểm tra" hỏng thì NỔ: hiện lại mọi dòng đã kiểm thì không
+     sai tiền, nhưng ẩn nhầm thì có — và im lặng hiện lại cả trăm dòng cũ là
+     đúng thứ dấu này sinh ra để tránh. */
+  if (!dk.ok) throw new LoiXacThuc(503, "khong-doc-duoc-da-kiem:" + chiTietLoi(dk));
   let pt;
   try {
-    pt = await env.REPORT_ENGINE.phanTich(kq.bang, { ky, hom_nay: homNay, cho_duyet: ra.dem });
+    pt = await env.REPORT_ENGINE.phanTich(kq.bang, { ky, hom_nay: homNay, cho_duyet: ra.dem, da_kiem: dk.val || {} });
   } catch (e) {
     throw new LoiXacThuc(503, "engine-loi-phan-tich:" + (e && e.message));
   }
@@ -2925,6 +2933,31 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
            ty_suat_cao: pt.co.ty_suat_cao_tong.so_dong });
   return { ...pt, nhan_xet, loi_nhan_xet,
     loi_nguon_crm: kq.loi_nguon_crm || null, loi_nguon_kpi: kq.loi_nguon_kpi || null };
+});
+
+/* POST /api/phan-tich/da-kiem — "Đã kiểm tra" một dòng gắn cờ. Ghi kèm giá
+ * nhập + doanh số lúc bấm: Engine chỉ ẩn khi hai con số còn y nguyên.
+ * `bo: true` là rút lại dấu. Cả hai vai, cùng mức `/api/sua-dong`. */
+const datDaKiem = boc(true, async ({ nguoi, request, env, rid }) => {
+  const than = await docThan(request);
+  const ky = than && than.ky;
+  const khoa = than && typeof than.khoa === "string" ? than.khoa : "";
+  if (!laKy(ky)) throw new LoiXacThuc(400, "thieu-ky");
+  chanKyTuongLai(ky);
+  if (!khoa || khoa.length > 400 || /[.#$[\]/]/.test(khoa)) throw new LoiXacThuc(400, "khoa-khong-hop-le");
+  const duong = DUONG_DA_KIEM + "/" + ky + "/" + khoa;
+  if (than.bo === true) {
+    const r = await xoaDb(duong, env);
+    if (!r.ok) throw new LoiXacThuc(503, "khong-ghi-duoc-da-kiem:" + chiTietLoi(r));
+    return { ghi: true, bo: true };
+  }
+  const so = (v) => (v === null || v === undefined ? null : Number(v));
+  const gia_nhap = so(than.gia_nhap), tong_ban = so(than.tong_ban);
+  for (const v of [gia_nhap, tong_ban]) if (v !== null && !Number.isFinite(v)) throw new LoiXacThuc(400, "so-khong-hop-le");
+  const r = await ghiDb(duong, { gia_nhap, tong_ban, boi: nguoi.email || nguoi.uid, luc: { ".sv": "timestamp" } }, env);
+  if (!r.ok) throw new LoiXacThuc(503, "khong-ghi-duoc-da-kiem:" + chiTietLoi(r));
+  nhatKy({ rid, uid: nguoi.uid, duong: "/api/phan-tich/da-kiem", ky, khoa });
+  return { ghi: true };
 });
 
 /* POST /api/phan-tich/nhan-xet — lời nhận xét Claude Code viết trên máy Mac
@@ -2976,6 +3009,7 @@ const API_ROUTES = new Map([
   ["POST /api/cho-duyet/giu-gia", datGiuGia],
   ["GET /api/phan-tich", layPhanTich],
   ["POST /api/phan-tich/nhan-xet", datNhanXet],
+  ["POST /api/phan-tich/da-kiem", datDaKiem],
   ["GET /api/co-cau", layCoCau],
   ["GET /api/bao-hanh", layBaoHanh],
   ["POST /api/kich-hoat", datKichHoat],

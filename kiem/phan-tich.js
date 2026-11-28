@@ -87,6 +87,33 @@ const GOC = path.resolve(__dirname, '..');
     ok('dòng trả lại không bao giờ bị gắn cờ lãi dày', ten.includes('Trả lại'), false);
   }
 
+  console.log('\nA2) Shopee: ngưỡng riêng 20% hoặc lãi dòng > 1,5 triệu (chốt 29/11/2026)');
+  {
+    const sp = (ten, them) => dong(ten, { he_so_pt: 7.5, ...them });
+    const b = { tom_tat_kpi: {}, ngay: [{ ngay: '2026-11-20', don: [{ so_ct: 'SP1', line: 'Shopee', nhan_vien: 'D', dong: [
+      sp('SP 15%', { khoa: 'k1', tong_ban: 4000000, loi_nhuan: 600000 }),
+      sp('SP 25%', { khoa: 'k2', tong_ban: 4000000, loi_nhuan: 1000000 }),
+      sp('SP lãi 1,6tr', { khoa: 'k3', tong_ban: 20000000, loi_nhuan: 1600000 }),
+      sp('SP âm', { khoa: 'k4', tong_ban: 1000000, loi_nhuan: -100000 }),
+    ] }] }] };
+    const r = P.phanTich(JSON.parse(JSON.stringify(b)), {});
+    const ten = r.co.ty_suat_cao.map((x) => x.ten).sort();
+    ok('15% (trên 9,75% nhưng dưới 20%) → KHÔNG cờ', ten.includes('SP 15%'), false);
+    ok('25% → cờ', ten.includes('SP 25%'), true);
+    ok('8% nhưng lãi 1,6 triệu → cờ', ten.includes('SP lãi 1,6tr'), true);
+
+    console.log('\nA3) "Đã kiểm tra": ẩn khi hai con số còn nguyên, đổi thì hiện lại');
+    const dk = { k2: { gia_nhap: 9000000, tong_ban: 4000000 }, k4: { gia_nhap: 9000000, tong_ban: 1000000 },
+      k3: { gia_nhap: 8000000, tong_ban: 20000000 } };
+    const r2 = P.phanTich(JSON.parse(JSON.stringify(b)), { da_kiem: dk });
+    const ten2 = r2.co.ty_suat_cao.map((x) => x.ten);
+    ok('đã kiểm, số y nguyên → ẩn', ten2.includes('SP 25%'), false);
+    ok('đã kiểm nhưng giá nhập đã đổi → hiện lại', ten2.includes('SP lãi 1,6tr'), true);
+    ok('dòng âm đã kiểm → ẩn', r2.co.dong_am.length, 0);
+    ok('đếm số dòng đang ẩn', r2.da_an, { dong_am: 1, ty_suat_cao: 1 });
+    ok('dòng gắn cờ mang khoá dòng để bấm', r.co.ty_suat_cao.every((x) => x.khoa), true);
+  }
+
   console.log('\nB) Dòng làm quy đổi âm: ba loại, chiết khấu đứng riêng');
   {
     const loai = Object.fromEntries(kq.co.dong_am.map((x) => [x.ten, x.loai]));
@@ -149,12 +176,14 @@ const GOC = path.resolve(__dirname, '..');
     const GW = doc('src/index.js'), ENG = doc('engine/src/index.js'), KPI = doc('engine/src/kpi.mjs');
     ok('có GET /api/phan-tich', /\["GET \/api\/phan-tich", layPhanTich\]/.test(GW), true);
     ok('có POST /api/phan-tich/nhan-xet', /\["POST \/api\/phan-tich\/nhan-xet", datNhanXet\]/.test(GW), true);
-    const doc1 = GW.slice(GW.indexOf('const layPhanTich'), GW.indexOf('const datNhanXet'));
+    const doc1 = GW.slice(GW.indexOf('const layPhanTich'), GW.indexOf('const datDaKiem'));
     ok('layPhanTich KHÔNG ghi gì', /ghiDb|vaDb|xoaDb/.test(doc1), false);
     ok('dùng ĐÚNG bộ đếm của màn Chờ duyệt', /tinhChoDuyet\(env, ky, rid\)/.test(doc1), true);
     ok('Engine cũ chưa có cửa → mã lỗi riêng (bẫy số 4)', /engine-chua-co-phan-tich/.test(doc1), true);
     ok('ghi nhận xét CHỈ Quản trị', /const datNhanXet = boc\("quantri"/.test(GW), true);
     ok('nhận xét nằm dưới bc/quyetdinh (rules đã live)', /const DUONG_NHAN_XET = "bc\/quyetdinh\/phan-tich"/.test(GW), true);
+    ok('có POST /api/phan-tich/da-kiem', /\["POST \/api\/phan-tich\/da-kiem", datDaKiem\]/.test(GW), true);
+    ok('đọc dấu đã kiểm hỏng thì NỔ, không hiện lại im lặng', /khong-doc-duoc-da-kiem/.test(GW), true);
     ok('Engine mở cửa phanTich', /async phanTich\(/.test(ENG), true);
     ok('kpi.mjs ghi hệ số đã áp lên dòng', /d\.he_so_pt = /.test(KPI), true);
   }
