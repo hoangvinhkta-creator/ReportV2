@@ -2661,9 +2661,9 @@ const daySheet = boc("quantri", async ({ nguoi, request, env, rid }) => {
 /* =================== Kế hoạch đẩy Sheet sau lượt nhập sổ ===================
  *
  * Chủ dự án chốt 28/11/2026: BỎ lịch cố định 17h30. Lượt đẩy chạy ngay sau
- * lượt nhập sổ tự động (18h00 trên máy Mac của chủ dự án; máy tắt thì 9h00
- * sáng hôm sau). Lý do: 17h30 chạy TRƯỚC 18h00, nên Sheet luôn mang số của
- * hôm qua.
+ * lượt nhập sổ tự động. Lý do: 17h30 chạy TRƯỚC lượt nhập sổ, nên Sheet luôn
+ * mang số của hôm qua. Từ lượt (d) 28/11/2026 lịch trên máy Mac là: 9h00 nhập
+ * sổ, 10h00 phân tích, 12h00 đẩy Sheet — để giờ duyệt buổi sáng kịp vào Sheet.
  *
  * Máy Mac hỏi kế hoạch ở đây rồi gọi `POST /api/day-sheet` cho TỪNG cặp
  * (kỳ, line) — mỗi cặp một request riêng, đúng đường nút "Đẩy sang Sheet"
@@ -2780,7 +2780,7 @@ const taiSoMua = boc(true, async ({ nguoi, request, env, rid }) => {
  *
  * Gom việc còn dở của MỘT kỳ về một chỗ: tên hàng chờ gán mã (kèm gợi ý),
  * tên chờ phân loại (kèm gợi ý), dòng giá nhập lệch CRM hay thiếu. Máy Mac
- * hỏi đường này sau lượt nhập sổ 18h00 để hiện hộp thoại "Có N mục chờ
+ * hỏi đường này sau lượt nhập sổ 9h00 để hiện hộp thoại "Có N mục chờ
  * duyệt"; màn `#cho-duyet` hỏi nó để vẽ danh sách.
  *
  * ĐƯỜNG NÀY CHỈ ĐỌC. Mỗi lượt Duyệt đi đúng đường sửa tay đang có —
@@ -2796,10 +2796,10 @@ const taiSoMua = boc(true, async ({ nguoi, request, env, rid }) => {
  * Tracking hỏng thì BÁO LỖI, không trả hàng chờ rỗng: "không còn gì phải
  * duyệt" là một kết luận, còn "chưa hỏi được bảng giá" là một sự cố
  * (CLAUDE.md — "Nguồn hỏng thì BÁO LỖI"). */
-const layChoDuyet = boc(true, async ({ request, env, rid }) => {
-  const ky = new URL(request.url).searchParams.get("ky") || kyHomNay();
-  if (!laKy(ky)) throw new LoiXacThuc(400, "ky-khong-hop-le");
-  if (laKyTuongLai(ky)) throw new LoiXacThuc(400, "ky-tuong-lai");
+/** Hàng chờ duyệt của một kỳ, kèm bảng đơn đã dựng — dùng chung cho
+ *  `/api/cho-duyet` và `/api/phan-tich` (báo cáo 10h cần đúng bộ đếm màn Chờ
+ *  duyệt đang hiện, không phải một bản đếm thứ hai tự cộng ở chỗ khác). */
+async function tinhChoDuyet(env, ky, rid) {
   if (!env.REPORT_ENGINE) throw new LoiXacThuc(503, "thieu-engine");
   if (!env.REPORT_ENGINE.hangChoDuyet) throw new LoiXacThuc(503, "engine-chua-co-cho-duyet");
 
@@ -2829,6 +2829,15 @@ const layChoDuyet = boc(true, async ({ request, env, rid }) => {
   } catch (e) {
     throw new LoiXacThuc(503, "engine-loi-cho-duyet:" + (e && e.message));
   }
+  return { kq, ra };
+}
+
+const layChoDuyet = boc(true, async ({ request, env, rid }) => {
+  const ky = new URL(request.url).searchParams.get("ky") || kyHomNay();
+  if (!laKy(ky)) throw new LoiXacThuc(400, "ky-khong-hop-le");
+  if (laKyTuongLai(ky)) throw new LoiXacThuc(400, "ky-tuong-lai");
+
+  const { kq, ra } = await tinhChoDuyet(env, ky, rid);
   nhatKy({ rid, duong: "/api/cho-duyet", ky, dem: ra.dem });
   /* CRM hỏng thì nhóm giá nhập thiếu hẳn phần "lệch CRM" — nói ra để màn
      hình treo băng, không để ai đọc "không có dòng lệch nào" thành "khớp". */
@@ -2863,6 +2872,82 @@ const datGiuGia = boc(true, async ({ nguoi, request, env, rid }) => {
   return { ghi: true, ky, khoa };
 });
 
+/* =================== BÁO CÁO PHÂN TÍCH 10h (28/11/2026) ===================
+ *
+ * Chủ dự án chốt lịch: 9h nhập sổ + Chờ duyệt, 10h báo cáo phân tích, 12h
+ * đẩy Sheet. `GET /api/phan-tich` trả số đã gom (Engine, `phan-tich.mjs`) cộng
+ * bộ đếm Chờ duyệt lúc này và lời nhận xét gần nhất của Claude Code.
+ *
+ * Không truyền `ky` thì Gateway tự chọn: ngày mùng 1 xem THÁNG TRƯỚC (tháng
+ * này mới có vài đơn sáng nay — phân tích nó là phân tích một buổi sáng),
+ * ngày khác xem tháng này. Đây là phép LỊCH, cùng ranh giới `kyHomNay`.
+ *
+ * Nhận xét AI nằm ở `bc/quyetdinh/phan-tich/<kỳ>/<ngày>` — dưới
+ * `bc/quyetdinh` chứ không mở nhánh mới, cùng lý do `DUONG_BANG_KPI`: nhánh
+ * ấy đã có rules live (đọc: quantri|quanly, ghi: false — chỉ Gateway ghi), nên
+ * không phải publish rules tay trên Console. Firebase dùng chung với app
+ * Marketing; một nhánh mới chưa publish rules là một nhánh có thể đang mở. */
+const DUONG_NHAN_XET = "bc/quyetdinh/phan-tich";
+
+function ngayHomNayVN() {
+  const t = new Date(Date.now() + 7 * 3600 * 1000);
+  return t.toISOString().slice(0, 10);
+}
+
+const layPhanTich = boc(true, async ({ request, env, rid }) => {
+  const q = new URL(request.url).searchParams;
+  const homNay = ngayHomNayVN();
+  const ky = q.get("ky") || (homNay.slice(8, 10) === "01" ? kyTruoc(kyHomNay()) : kyHomNay());
+  if (!laKy(ky)) throw new LoiXacThuc(400, "ky-khong-hop-le");
+  if (laKyTuongLai(ky)) throw new LoiXacThuc(400, "ky-tuong-lai");
+  if (!env.REPORT_ENGINE || !env.REPORT_ENGINE.phanTich)
+    throw new LoiXacThuc(503, "engine-chua-co-phan-tich");
+
+  const [{ kq, ra }, nx] = await Promise.all([
+    tinhChoDuyet(env, ky, rid),
+    docDb(DUONG_NHAN_XET + "/" + ky, env),
+  ]);
+  let pt;
+  try {
+    pt = await env.REPORT_ENGINE.phanTich(kq.bang, { ky, hom_nay: homNay, cho_duyet: ra.dem });
+  } catch (e) {
+    throw new LoiXacThuc(503, "engine-loi-phan-tich:" + (e && e.message));
+  }
+  /* Nhận xét gần nhất của kỳ. Đọc hỏng thì báo cáo vẫn ra — số liệu là phần
+     chính, lời nhận xét là phần kèm — nhưng nói ra, không im lặng. */
+  let nhan_xet = null, loi_nhan_xet = null;
+  if (!nx.ok) loi_nhan_xet = chiTietLoi(nx);
+  else if (nx.val && typeof nx.val === "object") {
+    const ngay = Object.keys(nx.val).sort().pop();
+    if (ngay) nhan_xet = { ngay, ...nx.val[ngay] };
+  }
+  nhatKy({ rid, duong: "/api/phan-tich", ky, dong_am: pt.co.dong_am_tong.so_dong,
+           ty_suat_cao: pt.co.ty_suat_cao_tong.so_dong });
+  return { ...pt, nhan_xet, loi_nhan_xet,
+    loi_nguon_crm: kq.loi_nguon_crm || null, loi_nguon_kpi: kq.loi_nguon_kpi || null };
+});
+
+/* POST /api/phan-tich/nhan-xet — lời nhận xét Claude Code viết trên máy Mac
+ * lúc 10h, đọc đúng JSON của `GET /api/phan-tich`. Chỉ Quản trị: lượt chạy
+ * tự động đăng nhập bằng tài khoản của chủ dự án. Văn bản thuần, có trần độ
+ * dài; màn hình hiện bằng textContent, không bao giờ như HTML. */
+const datNhanXet = boc("quantri", async ({ nguoi, request, env, rid }) => {
+  const than = await docThan(request);
+  const ky = than && than.ky, ngay = than && than.ngay;
+  if (!laKy(ky)) throw new LoiXacThuc(400, "thieu-ky");
+  chanKyTuongLai(ky);
+  if (typeof ngay !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(ngay)) throw new LoiXacThuc(400, "ngay-khong-hop-le");
+  const noi = than && typeof than.noi_dung === "string" ? than.noi_dung.trim() : "";
+  if (!noi) throw new LoiXacThuc(400, "thieu-noi-dung");
+  if (noi.length > 30000) throw new LoiXacThuc(400, "noi-dung-qua-dai");
+  const may = typeof than.may === "string" ? than.may.slice(0, 40) : null;
+  const r = await ghiDb(DUONG_NHAN_XET + "/" + ky + "/" + ngay,
+    { noi_dung: noi, may, boi: nguoi.email || nguoi.uid, luc: { ".sv": "timestamp" } }, env);
+  if (!r.ok) throw new LoiXacThuc(503, "khong-ghi-duoc-nhan-xet:" + chiTietLoi(r));
+  nhatKy({ rid, uid: nguoi.uid, duong: "/api/phan-tich/nhan-xet", ky, ngay, dai: noi.length });
+  return { ghi: true, ky, ngay };
+});
+
 const API_ROUTES = new Map([
   ["GET /api/me", layMe],
   ["GET /api/bao-cao/suc-khoe", laySucKhoeCongTy],
@@ -2889,6 +2974,8 @@ const API_ROUTES = new Map([
   ["GET /api/day-sheet/ke-hoach", layKeHoachDaySheet],
   ["GET /api/cho-duyet", layChoDuyet],
   ["POST /api/cho-duyet/giu-gia", datGiuGia],
+  ["GET /api/phan-tich", layPhanTich],
+  ["POST /api/phan-tich/nhan-xet", datNhanXet],
   ["GET /api/co-cau", layCoCau],
   ["GET /api/bao-hanh", layBaoHanh],
   ["POST /api/kich-hoat", datKichHoat],

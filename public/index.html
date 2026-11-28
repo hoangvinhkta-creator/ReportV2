@@ -401,6 +401,18 @@
   .nutDuyet:hover:not(:disabled) { filter: brightness(.95); }
   .nutDuyet:disabled { opacity: .5; cursor: default; }
   .soSanhGia { display: flex; gap: 16px; font-size: 13px; margin-top: 4px; }
+  /* Màn Phân tích (28/11/2026) */
+  .hangThe { display: flex; flex-wrap: wrap; gap: 10px; }
+  .thePt { flex: 1 1 180px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; background: #f9fafb; }
+  .thePt.theCham { border-color: #fca5a5; background: #fef2f2; }
+  .soPt { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
+  .cuonNgang { overflow-x: auto; }
+  .bangNho tr.hangCham td { background: #fef2f2; }
+  .tieuDeNx { margin: 12px 0 4px; font-size: 14px; }
+  .dsNx { margin: 4px 0 8px 18px; padding: 0; font-size: 13px; }
+  .dsNx li { margin: 2px 0; }
+  .doanNx { font-size: 13px; margin: 6px 0; line-height: 1.5; }
+  .xemGia { margin-left: 6px; }
   .oGiaTay { width: 150px; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; }
   .loiMuc { margin: 6px 0 0; }
   #nutKyChoDuyet .dangChon { background: rgba(29,91,234,.10); color: #1d5bea; }
@@ -1127,6 +1139,8 @@
       <b id="tenNguoiDung"></b>
       <!-- Màn Chờ duyệt (28/11/2026) — cũng mở thẳng bằng link #cho-duyet. -->
       <button class="dangXuat" id="theChoDuyet" type="button">Chờ duyệt</button>
+      <!-- Màn Phân tích (28/11/2026) — cũng mở thẳng bằng link #phan-tich (hộp thoại 10h00). -->
+      <button class="dangXuat" id="thePhanTich" type="button">Phân tích</button>
       <button class="dangXuat" id="theNhapSo" type="button">Nhập sổ</button>
       <button class="dangXuat" id="nutDangXuat" type="button">Đăng xuất</button>
     </div>
@@ -1196,6 +1210,21 @@
   <div id="dsChoDuyet"></div>
 </section>
 
+<!-- MÀN PHÂN TÍCH (28/11/2026). Ruột do phan-tich.js vẽ từ /api/phan-tich —
+     mọi con số và mọi cờ do Engine tính (LUẬT SỐ 1); lời nhận xét do Claude
+     Code trên máy Mac viết lúc 10h00, hiện như văn bản thuần. -->
+<section id="manPhanTich" class="wrap" hidden>
+  <header class="thanhTren">
+    <h1 id="tieuDePhanTich">Phân tích doanh số</h1>
+    <div class="aiDangNhap">
+      <span id="nutKyPhanTich"></span>
+      <button class="dangXuat" id="nutQuayPhanTich" type="button">← Quay lại</button>
+    </div>
+  </header>
+  <p class="canhBao" id="loiPhanTich"></p>
+  <div id="noiDungPhanTich"></div>
+</section>
+
 <section id="manTaiLen" class="wrap" hidden>
   <header class="thanhTren">
     <h1>Nhập sổ bán hàng</h1>
@@ -1212,7 +1241,7 @@
   <div id="kqTaiLen"></div>
 
   <!-- SỔ CHI TIẾT MUA HÀNG (28/11/2026) — giá nhập dự phòng khi bảng giá
-       Tracking không có giá ngày bán. Máy Mac nạp tự động lúc 18h00. -->
+       Tracking không có giá ngày bán. Máy Mac nạp tự động lúc 9h00. -->
   <h3 class="tieuDeMua">Sổ chi tiết mua hàng</h3>
   <p class="viDu">Chọn file <b>Sổ chi tiết mua hàng</b> xuất từ MISA (Xuất Excel → dạng dữ liệu).
     Dòng bán nào bảng giá không có giá ngày bán sẽ lấy giá của lần mua gần nhất trước đó (sau chiết khấu).</p>
@@ -1382,6 +1411,7 @@ firebase.auth().onAuthStateChanged(async (user) => {
 <!-- cho-duyet.js nạp SAU gan-ma.js và phan-loai.js: nút "Chọn khác…" mở lại
      đúng hai lớp phủ ấy (window.GanMa, window.PhanLoai). -->
 <script src="/cho-duyet.js"></script>
+<script src="/phan-tich.js"></script>
 <script src="/don-hang.js"></script>
 <!-- bao-hanh.js nạp SAU don-hang.js: nó vẽ hàng tab cấp 1 và gọi sang
      `window.DonHang` lúc người dùng quay về màn báo cáo. -->

@@ -181,6 +181,27 @@ export function kiemPhuSongMuaCaLuot(cayCu, kyMoi, kyPhuTron) {
    BTL tra theo ngày gốc) vẫn tìm được đúng lần mua của thời điểm ấy. */
 const GIU_LAN_MUA = 12;
 
+/* ── NHÀ CUNG CẤP KHÔNG PHẢI NGUỒN GIÁ MUA — chủ dự án chốt 28/11/2026 ──
+ *
+ * "SHOPEE ONLINE" trên sổ mua KHÔNG phải một lần mua hàng: đó là hàng của
+ * đơn Shopee bị khách trả lại, kế toán nhập lại kho THEO GIÁ SHOPEE TRẢ (tiền
+ * bán sau phí sàn). Lấy nó làm giá nhập là đặt giá vốn ≈ giá bán — lợi nhuận
+ * của mọi lần bán sau đó về gần 0, và gợi ý giá cho dòng BTL trừ sai phần lãi.
+ * Gặp thật: 4/16 gợi ý BTL tháng 11 trỏ vào "SHOPEE ONLINE" đúng ngày hoặc
+ * một ngày trước ngày hàng trả về.
+ *
+ * Danh sách ĐÓNG, so NGUYÊN tên đã chuẩn hoá — không so chứa chuỗi: một NCC
+ * thật có chữ "Shopee" trong tên (ví dụ một gian hàng mình mua về bán) không
+ * bị loại ngầm. Sàn khác cũng nhập trả hàng kiểu này thì thêm tên vào đây.
+ *
+ * Dữ liệu thô ở `bc/mua` GIỮ NGUYÊN (người vẫn đối chiếu được với MISA); chỉ
+ * lọc ở lúc DÙNG — cả lúc dựng bản gọn lẫn lúc dựng chỉ mục, để bản gọn đã
+ * ghi trước luật này cũng không lọt qua cho tới lượt tải sổ mua kế tiếp. */
+export const NCC_KHONG_LA_GIA_MUA = ["SHOPEE ONLINE"];
+const tenNccChuan = (t) => (chuanHoaChu(t) || "").toUpperCase().replace(/\s+/g, " ").trim();
+const BO_NCC_LOAI = new Set(NCC_KHONG_LA_GIA_MUA.map(tenNccChuan));
+export const laNccLoai = (ten) => BO_NCC_LOAI.has(tenNccChuan(ten));
+
 /** Bản GỌN cho lượt dựng bảng đơn: gộp mọi kỳ của `bc/mua` → mỗi khoá tên
  *  giữ `GIU_LAN_MUA` lần mua gần nhất. Gateway ghi nó ra `bc/gia-mua` sau mỗi
  *  lượt nạp sổ mua, để mỗi lượt mở bảng đơn chỉ đọc MỘT nhánh nhỏ thay vì cả
@@ -194,10 +215,14 @@ export function dungGiaMuaGon(cayMua) {
       const muc = o.h[khoa];
       if (!laObj(muc) || !Array.isArray(muc.m)) continue;
       const g = gon[khoa] || (gon[khoa] = { t: muc.t, m: [] });
-      for (const x of muc.m) if (Array.isArray(x)) g.m.push([x[0], x[1], x[4] || x[3] || ""]);
+      for (const x of muc.m) {
+        if (!Array.isArray(x) || laNccLoai(x[4])) continue;
+        g.m.push([x[0], x[1], x[4] || x[3] || ""]);
+      }
     }
   }
   for (const khoa of Object.keys(gon)) {
+    if (!gon[khoa].m.length) { delete gon[khoa]; continue; }
     gon[khoa].m.sort((a, b) => a[0] - b[0]);
     gon[khoa].m = gon[khoa].m.slice(-GIU_LAN_MUA);
   }
@@ -213,7 +238,9 @@ export function chiMucGiaMua(gon, nguon) {
   for (const khoa of Object.keys(gon)) {
     const g = gon[khoa];
     if (!laObj(g) || !Array.isArray(g.m) || !g.m.length) continue;
-    const ds = g.m.map((x) => ({ ngay: x[0], gia: x[1], ncc: x[2] || "", ten: g.t }));
+    const ds = g.m.filter((x) => Array.isArray(x) && !laNccLoai(x[2]))
+      .map((x) => ({ ngay: x[0], gia: x[1], ncc: x[2] || "", ten: g.t }));
+    if (!ds.length) continue;
     theoTen.set(khoa, ds);
     if (bo) {
       const kq = khopTenHang(g.t, bo);

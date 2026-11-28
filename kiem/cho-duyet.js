@@ -121,7 +121,16 @@ const GOC = path.resolve(__dirname, '..');
     ok('cả hai thiếu → "thieu"', loai['Máy giặt Samsung WD11'], 'thieu');
     ok('giá CRM hợp lý không bị gắn cờ', kq.gia_nhap.find((x) => x.loai === 'so-thieu').crm_bat_thuong, undefined);
     ok('dòng bán trả lại KHÔNG đòi giá nhập', kq.gia_nhap.filter((x) => x.so_ct === 'BH2' && /65C6K/.test(x.ten)).length, 0);
-    ok('đếm tổng', kq.dem.tong, 1 + 1 + 3);
+    /* Chốt 28/11/2026 (lượt 2): tên đã "Bỏ qua" vẫn cần giá nhập. */
+    const boQua = kq.gia_nhap.filter((x) => x.bo_qua);
+    ok('tên "Bỏ qua" thiếu giá → vào nhóm giá nhập, gắn bo_qua', boQua.map((x) => x.ten).sort().join(','), 'Máy lọc Kangaroo,Quạt cũ Senko');
+    ok('…loại "thieu"', boQua.every((x) => x.loai === 'thieu'), true);
+    ok('tên CHƯA quyết mã KHÔNG đòi giá (gán mã trước)', kq.gia_nhap.some((x) => /GRX257BG/.test(x.ten)), false);
+    const coGia = JSON.parse(JSON.stringify(bang));
+    coGia.ngay[0].don[0].dong[3].gia_nhap = 350000;
+    ok('tên "Bỏ qua" đã có giá (sổ mua) → không hỏi',
+       C.hangChoDuyet(coGia, NGUON, {}).gia_nhap.some((x) => /Senko/.test(x.ten)), false);
+    ok('đếm tổng', kq.dem.tong, 1 + 1 + 5);
 
     const giu = { [dongLech.khoa]: { gia_so: 9000000, gia_crm: 8500000 } };
     const kq2 = C.hangChoDuyet(JSON.parse(JSON.stringify(bang)), NGUON, { ky: '2026-11', giu_gia: giu });
@@ -177,6 +186,16 @@ const GOC = path.resolve(__dirname, '..');
     ok('bảng giá rỗng → ném lỗi', no, true);
   }
 
+  console.log('\nH) Ô "Giá nhập khác" gõ theo NGHÌN đồng (gặp thật 28/11/2026: 13500 bị ghi 13.500 đ)');
+  {
+    const JS = doc('public/cho-duyet.js');
+    const khoi = JS.slice(JS.indexOf('const o = el("input", "oGiaTay")'), JS.indexOf('hang.appendChild(xem)'));
+    ok('nhãn ô nói nghìn đ', /placeholder = "Giá nhập khác \(nghìn đ\)"/.test(khoi), true);
+    ok('đổi ×1.000 trước khi gửi', /Math\.round\(n \* 1000\)/.test(khoi), true);
+    ok('gửi số đã đổi, không gửi số thô', /luuGia\(muc, x, d\)/.test(khoi) && !/luuGia\(muc, x, n\)/.test(khoi), true);
+    ok('hiện ngay số đồng sẽ ghi', /"= " \+ dong\(d\)/.test(khoi), true);
+  }
+
   console.log('\nG) Gateway: chỉ đọc, Tracking hỏng thì 503, gợi ý không tự ghi');
   {
     const GW = doc('src/index.js');
@@ -184,7 +203,10 @@ const GOC = path.resolve(__dirname, '..');
     const LUAT = doc('CLAUDE.md');
     ok('có GET /api/cho-duyet', /\["GET \/api\/cho-duyet", layChoDuyet\]/.test(GW), true);
     ok('có POST /api/cho-duyet/giu-gia', /\["POST \/api\/cho-duyet\/giu-gia", datGiuGia\]/.test(GW), true);
-    const doc1 = GW.slice(GW.indexOf('const layChoDuyet'), GW.indexOf('const datGiuGia'));
+    /* Từ 28/11/2026 phần dựng hàng chờ tách ra `tinhChoDuyet` — dùng chung với
+       báo cáo phân tích 10h — nên đoạn soi tính từ đó. */
+    const doc1 = GW.slice(GW.indexOf('async function tinhChoDuyet'), GW.indexOf('const datGiuGia'));
+    ok('layChoDuyet dựng hàng chờ qua tinhChoDuyet', /const layChoDuyet[\s\S]{0,400}tinhChoDuyet\(env, ky, rid\)/.test(doc1), true);
     ok('layChoDuyet KHÔNG ghi gì', /ghiDb|vaDb|xoaDb|ghiPhanLoai/.test(doc1), false);
     ok('Tracking hỏng → 503, không trả hàng chờ rỗng',
        /if \(kq\.loi_nguon_ma\) throw new LoiXacThuc\(503, "tracking-hong:/.test(doc1), true);

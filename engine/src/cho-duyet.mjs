@@ -31,6 +31,8 @@
  *              Thêm 28/11/2026: dòng BÁN TRẢ LẠI không tìm được đơn gốc
  *              (`loai: "btl"`) — cần giá nhập của đơn gốc để trừ đúng phần
  *              lãi; gợi ý giá mua MISA gần nhất trước ngày trả (`btl.mjs`).
+ *              Thêm 28/11/2026 (lượt 2): dòng tên đã "Bỏ qua" cũng vào đây
+ *              khi thiếu giá — `bo_qua: true`. Phí giao/lắp thì người gõ 0.
  *
  * Không nhóm nào chứa tên, SĐT, địa chỉ khách: bảng đơn đầu vào có, đầu ra
  * thì không (CLAUDE.md — `bc/khach` đóng với mọi vai).
@@ -213,13 +215,18 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
 
         if (!d.ma_bang_gia) {
           const khoa = d.khoa_ten || khoaTenHang(d.ma_san_pham);
-          if (d.nguon_ma === "bo-qua") {
-            if (!d.hang || !d.nganh_hang)
-              gom(phanLoai, khoa, d, don, { hang: d.hang || null, nganh: d.nganh_hang || null });
-          } else {
+          if (d.nguon_ma !== "bo-qua") {
+            /* Chưa ai quyết mã: gán mã trước, giá nhập theo mã mà về. */
             gom(ganMa, khoa, d, don, { ly_do: d.ly_do_chua_ma || null });
+            continue;
           }
-          continue;
+          if (!d.hang || !d.nganh_hang)
+            gom(phanLoai, khoa, d, don, { hang: d.hang || null, nganh: d.nganh_hang || null });
+          /* Tên đã "Bỏ qua" (không có trên bảng giá) VẪN cần giá nhập — chủ dự
+             án chốt 28/11/2026. Bản trước dừng ở đây, nên dòng bỏ qua mà sổ
+             mua MISA không có tên trùng để trống lợi nhuận mà không màn nào
+             hỏi tới (đo tháng 11: 18 dòng — phí giao/lắp, giá treo, quạt
+             trần…). Rơi xuống các luật giá bên dưới như mọi dòng có mã. */
         }
 
         /* BÁN TRẢ LẠI không tìm được đơn gốc (luật 28/11/2026): doanh số đã
@@ -232,6 +239,7 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
             ten: d.ma_san_pham, ma_hien: d.ma_hien || d.ma_bang_gia,
             sl: Number(d.so_luong) || 0, tong_ban: Number(d.tong_ban) || 0,
             loai: "btl", gia_so: null, gia_crm: null,
+            ...(d.ma_bang_gia ? {} : { bo_qua: true }),
             goi_y: r ? { gia: r.gia, ngay: r.ngay, ncc: r.ncc } : null,
           });
           continue;
@@ -262,6 +270,7 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
           khoa: d.khoa, so_ct: don.so_ct, ngay: ng.ngay, line: don.line || null,
           ten: d.ma_san_pham, ma_hien: d.ma_hien || d.ma_bang_gia,
           sl: Number(d.so_luong) || 0, tong_ban: Number(d.tong_ban) || 0,
+          ...(d.ma_bang_gia ? {} : { bo_qua: true }),
           ...muc_,
         });
       }

@@ -1,0 +1,274 @@
+/* MÀN PHÂN TÍCH DOANH SỐ — chủ dự án chốt 28/11/2026.
+ *
+ * Mở thẳng bằng `https://reports.tinphatcrm.com/#phan-tich` — đúng đường hộp
+ * thoại 10h00 trên máy Mac mở ra — hoặc bằng nút "Phân tích" trên đầu trang.
+ *
+ * TOÀN BỘ những gì file này làm: GET /api/phan-tich rồi VẼ. Không một phép
+ * cộng tiền, không một luật gắn cờ nào ở đây (LUẬT SỐ 1): dòng nào âm, dòng
+ * nào lãi dày bất thường, dự phóng cuối tháng — tất cả do Engine trả về
+ * (`engine/src/phan-tich.mjs`). Phép chia 1.000 để hiện theo nghìn đồng và độ
+ * dài thanh theo ngày là ĐỊNH DẠNG, không phải nghiệp vụ.
+ *
+ * Lời nhận xét do Claude Code viết trên máy Mac: hiện bằng textContent, không
+ * bao giờ như HTML — đó là văn bản do máy sinh ra, không phải mã của trang.
+ */
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  function el(the, lop, chu) {
+    const e = document.createElement(the);
+    if (lop) e.className = lop;
+    if (chu !== undefined && chu !== null) e.textContent = String(chu);
+    return e;
+  }
+  const nghin = (v) => (v === null || v === undefined ? "—"
+    : Math.round(Number(v) / 1000).toLocaleString("vi-VN"));
+  const pt = (v) => (v === null || v === undefined ? "—"
+    : Number(v).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%");
+  const vs = (v) => (v === null || v === undefined ? "—" : (v > 0 ? "+" : "") + pt(v));
+  const ngayVN = (d) => { const m = String(d || "").match(/^\d{4}-(\d{2})-(\d{2})$/); return m ? m[2] + "/" + m[1] : String(d || ""); };
+
+  async function goi(duong) {
+    const user = firebase.auth().currentUser;
+    if (!user) throw new Error("Chưa đăng nhập.");
+    const token = await user.getIdToken();
+    const r = await fetch(duong, { cache: "no-store", headers: { Authorization: "Bearer " + token } });
+    const kq = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((kq.loi || ("HTTP " + r.status)) + (kq.rid ? " (mã: " + kq.rid + ")" : ""));
+    return kq;
+  }
+
+  let ky = "";
+
+  /* ---------- mảnh vẽ ---------- */
+
+  function khoi(cha, tieuDe, ghiChu) {
+    const k = el("div", "khoiKq");
+    k.appendChild(el("h3", null, tieuDe));
+    if (ghiChu) k.appendChild(el("p", "viDu", ghiChu));
+    cha.appendChild(k);
+    return k;
+  }
+
+  /** Bảng nhỏ: `cot` = [[tiêu đề, hàm lấy ô, số?]]. `lop(r)` tô cả hàng. */
+  function bang(cha, cot, ds, lop) {
+    const cuon = el("div", "cuonNgang");
+    const t = el("table", "bangNho");
+    const tr = el("tr");
+    for (const [ten, , so] of cot) tr.appendChild(el("th", so ? "oSo" : null, ten));
+    const th = el("thead"); th.appendChild(tr); t.appendChild(th);
+    const tb = el("tbody");
+    for (const r of ds) {
+      const h = el("tr", lop ? lop(r) : null);
+      for (const [, lay, so] of cot) h.appendChild(el("td", so ? "oSo" : null, lay(r)));
+      tb.appendChild(h);
+    }
+    if (!ds.length) {
+      const h = el("tr"); const o = el("td", "viDu", "Không có dòng nào. ✓"); o.colSpan = cot.length;
+      h.appendChild(o); tb.appendChild(h);
+    }
+    t.appendChild(tb); cuon.appendChild(t); cha.appendChild(cuon);
+  }
+
+  function the(cha, nhan, giaTri, phu, lop) {
+    const o = el("div", "thePt" + (lop ? " " + lop : ""));
+    o.appendChild(el("div", "viDu", nhan));
+    o.appendChild(el("div", "soPt", giaTri));
+    if (phu) o.appendChild(el("div", "viDu", phu));
+    cha.appendChild(o);
+  }
+
+  const NGUON = { "misa-mua": "giá mua MISA", "sua-tay": "sửa tay", "ton-kho": "tồn kho", "tracking": "bảng giá" };
+  const LOAI = { "ban-lo": "Bán dưới giá nhập", "qua-tang-0d": "Quà tặng 0đ", "tra-lai": "Hàng trả lại" };
+  const giaNhap = (r) => nghin(r.gia_nhap) + (r.nguon_gia ? " (" + (NGUON[r.nguon_gia] || r.nguon_gia) + ")" : "");
+  const ai = (r) => [r.line, r.nhan_vien].filter(Boolean).join(" · ");
+  const hang = (r) => r.ten + (r.ma ? " — " + r.ma : "");
+
+  /** Nhận xét AI: văn bản thuần. "#" → tiêu đề nhỏ, "- " → gạch đầu dòng. */
+  function veNhanXet(cha, nx) {
+    const k = khoi(cha, "Nhận xét", (nx.may === "claude-code" ? "Claude Code" : (nx.may || "Máy"))
+      + " viết lúc " + (nx.luc ? new Date(nx.luc).toLocaleString("vi-VN") : ngayVN(nx.ngay))
+      + " từ đúng số liệu bên dưới. Đọc để gợi ý, số liệu mới là gốc.");
+    let ds = null;
+    for (const dongChu of String(nx.noi_dung || "").split(/\r?\n/)) {
+      const s = dongChu.replace(/\*\*/g, "").trimEnd();
+      if (!s.trim()) { ds = null; continue; }
+      const m = s.match(/^\s*#{1,6}\s+(.*)$/);
+      if (m) { k.appendChild(el("h4", "tieuDeNx", m[1])); ds = null; continue; }
+      const g = s.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+      if (g) {
+        if (!ds) { ds = el("ul", "dsNx"); k.appendChild(ds); }
+        ds.appendChild(el("li", null, g[1]));
+        continue;
+      }
+      ds = null;
+      k.appendChild(el("p", "doanNx", s));
+    }
+  }
+
+  function veTatCa(d) {
+    const o = $("noiDungPhanTich");
+    o.innerHTML = "";
+    $("tieuDePhanTich").textContent = "Phân tích doanh số " + (d.ky ? d.ky.slice(5) + "/" + d.ky.slice(0, 4) : "");
+
+    const cd = d.cho_duyet;
+    if (cd && cd.tong > 0) {
+      const b = el("p", "canhBaoDam");
+      b.appendChild(document.createTextNode("⚠ Còn " + cd.tong + " mục chờ duyệt — số liệu dưới đây còn tạm tính. "));
+      const n = el("button", "nutNho", "Mở Chờ duyệt");
+      n.type = "button";
+      n.addEventListener("click", () => { location.hash = "#cho-duyet"; });
+      b.appendChild(n);
+      o.appendChild(b);
+    }
+    for (const [loi, cau] of [[d.loi_nguon_crm, "chưa đối chiếu được CRM"], [d.loi_nguon_kpi, "chưa đọc được bảng KPI"],
+                              [d.loi_nhan_xet, "chưa đọc được lời nhận xét"]]) {
+      if (loi) o.appendChild(el("p", "canhBao", "Lưu ý: " + cau + " (" + loi + ")."));
+    }
+
+    if (d.nhan_xet && d.nhan_xet.noi_dung) veNhanXet(o, d.nhan_xet);
+    else o.appendChild(el("p", "viDu", "Chưa có lời nhận xét của Claude Code cho tháng này — lượt 10h00 trên máy Mac sẽ viết."));
+
+    /* Tổng quan */
+    const t = d.tong || {};
+    const kTong = khoi(o, "Tổng quan (nghìn đ)");
+    const hang4 = el("div", "hangThe");
+    the(hang4, "Doanh số", nghin(t.doanh_so), (t.so_don || 0) + " đơn · cùng kỳ tháng trước " + vs(t.vs_thang_truoc_mtd_pt));
+    the(hang4, "Lợi nhuận", nghin(t.loi_nhuan), "tỉ suất " + pt(t.ty_suat_pt)
+      + (t.don_thieu_loi_nhuan ? " · " + t.don_thieu_loi_nhuan + " đơn còn thiếu giá" : ""));
+    the(hang4, "Quy đổi / KPI", nghin(t.quy_doi) + " / " + nghin(t.kpi),
+      "đạt " + pt(t.dat_pt) + " · tháng đã qua " + pt(t.tien_do_pt),
+      t.dat_pt !== null && t.tien_do_pt !== null && t.dat_pt < t.tien_do_pt ? "theCham" : null);
+    the(hang4, "Dự phóng cuối tháng", pt(t.du_phong_dat_pt) + " KPI", "quy đổi ≈ " + nghin(t.du_phong_quy_doi));
+    kTong.appendChild(hang4);
+    const nx = d.ngay_xet;
+    if (nx) {
+      kTong.appendChild(el("p", "tomTatDon", "Ngày " + ngayVN(nx.ngay) + ": doanh số " + nghin(nx.doanh_so)
+        + ", lợi nhuận " + nghin(nx.loi_nhuan) + " (" + pt(nx.ty_suat_pt) + "), " + nx.so_don + " đơn — so với trung bình các ngày trước "
+        + vs(nx.vs_tb_pt) + "."));
+    }
+
+    /* Theo line */
+    const kLine = khoi(o, "Theo line (nghìn đ)", "Tô đỏ: đạt KPI thấp hơn phần tháng đã qua (chậm tiến độ).");
+    bang(kLine, [
+      ["Line", (r) => r.line], ["Doanh số", (r) => nghin(r.doanh_so), 1], ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1],
+      ["Tỉ suất / hệ số", (r) => pt(r.ty_suat_pt) + " / " + pt(r.he_so_pt), 1], ["Quy đổi", (r) => nghin(r.quy_doi), 1],
+      ["KPI", (r) => nghin(r.kpi), 1], ["Đạt", (r) => pt(r.dat_pt), 1], ["Dự phóng", (r) => pt(r.du_phong_dat_pt), 1],
+      ["Vs cùng kỳ T.trước", (r) => vs(r.vs_thang_truoc_mtd_pt), 1],
+    ], d.theo_line || [], (r) => (r.cham_tien_do ? "hangCham" : null));
+
+    /* Cờ 1 — dòng âm */
+    const am = d.co || {};
+    const ta = am.dong_am_tong || { so_dong: 0, loi_nhuan: 0, theo_loai: {} };
+    const kAm = khoi(o, "Dòng làm doanh số quy đổi âm — " + ta.so_dong + " dòng, lợi nhuận " + nghin(ta.loi_nhuan),
+      Object.entries(ta.theo_loai || {}).map(([l, x]) => (LOAI[l] || l) + ": " + x.so_dong + " dòng, " + nghin(x.loi_nhuan)).join(" · ")
+      + (am.chiet_khau && am.chiet_khau.so_dong ? " · Chiết khấu gộp (không phải mã hàng): " + am.chiet_khau.so_dong + " dòng, " + nghin(am.chiet_khau.tien) : ""));
+    bang(kAm, [
+      ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
+      ["SL", (r) => r.sl, 1], ["Giá bán", (r) => nghin(r.gia_ban), 1], ["Giá nhập", giaNhap, 1],
+      ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Loại", (r) => LOAI[r.loai] || r.loai],
+    ], am.dong_am || [], (r) => (r.loai === "ban-lo" ? "hangCham" : null));
+
+    /* Cờ 2 — tỉ suất cao bất thường */
+    const tc = am.ty_suat_cao_tong || { so_dong: 0, lai_vuot: 0 };
+    const kCao = khoi(o, "Tỉ suất lợi nhuận cao bất thường — " + tc.so_dong + " dòng, lãi vượt " + nghin(tc.lai_vuot),
+      "Gắn cờ khi tỉ suất của dòng ≥ " + ((d.nguong && d.nguong.boi_ty_suat_cao) || 1.3).toLocaleString("vi-VN")
+      + " × hệ số quy đổi của dòng (Nội thành 2%, gia dụng 8%, Tín Phát 7,5%, line khác 5,5%). Lãi dày bất thường thường là giá nhập sai.");
+    bang(kCao, [
+      ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
+      ["Giá bán", (r) => nghin(r.gia_ban), 1], ["Giá nhập", giaNhap, 1],
+      ["Tỉ suất / ngưỡng", (r) => pt(r.ty_suat_pt) + " / " + pt(r.nguong_pt), 1], ["Lãi vượt", (r) => nghin(r.lai_vuot), 1],
+      ["Ghi chú", (r) => (r.don_co_chiet_khau ? "đơn có chiết khấu, tỉ suất cả đơn " + pt(r.ty_suat_don_pt) : "")
+        + (r.da_sua_tay ? (r.don_co_chiet_khau ? " · " : "") + "giá đã sửa tay" : "")],
+    ], am.ty_suat_cao || []);
+
+    /* Nhân viên */
+    const kNv = khoi(o, "Theo nhân viên (nghìn đ)");
+    bang(kNv, [
+      ["Nhân viên", (r) => r.nhan_vien], ["Line", (r) => r.line || "—"], ["Đơn", (r) => r.so_don, 1],
+      ["Doanh số", (r) => nghin(r.doanh_so), 1], ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1],
+      ["Tỉ suất", (r) => pt(r.ty_suat_pt), 1], ["Quy đổi", (r) => nghin(r.quy_doi), 1],
+      ["Dòng âm", (r) => r.dong_am || "", 1], ["Lãi dày", (r) => r.dong_ty_suat_cao || "", 1],
+    ], d.theo_nhan_vien || []);
+
+    /* Ngành, hãng, mặt hàng */
+    const cotGop = (ten, lay) => [[ten, lay], ["SL", (r) => r.so_luong, 1], ["Doanh số", (r) => nghin(r.doanh_so), 1],
+      ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Tỉ suất", (r) => pt(r.ty_suat_pt), 1]];
+    bang(khoi(o, "Ngành hàng — 15 ngành doanh số cao nhất"), cotGop("Ngành", (r) => r.nganh), d.theo_nganh || []);
+    bang(khoi(o, "Hãng — 15 hãng doanh số cao nhất"), cotGop("Hãng", (r) => r.hang), d.theo_hang || []);
+    bang(khoi(o, "Mặt hàng — 15 mặt hàng doanh số cao nhất"), cotGop("Mặt hàng", hang), d.mat_hang_top || []);
+
+    /* Theo ngày — thanh dài theo doanh số (định dạng) */
+    const kNgay = khoi(o, "Theo ngày (nghìn đ)");
+    const max = Math.max(1, ...(d.theo_ngay || []).map((r) => Math.abs(r.doanh_so || 0)));
+    bang(kNgay, [
+      ["Ngày", (r) => ngayVN(r.ngay) + (r.ngay === d.hom_nay ? " (sáng nay)" : "")], ["Đơn", (r) => r.so_don, 1],
+      ["Doanh số", (r) => nghin(r.doanh_so), 1], ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1],
+      ["", (r) => "▇".repeat(Math.max(0, Math.round(Math.abs(r.doanh_so || 0) * 20 / max)))],
+    ], d.theo_ngay || []);
+
+    if (d.chua_co_gia && d.chua_co_gia.so_dong) {
+      o.appendChild(el("p", "viDu", "Còn " + d.chua_co_gia.so_dong + " dòng chưa có giá nhập — lợi nhuận của chúng chưa tính vào các con số trên."));
+    }
+  }
+
+  async function taiLai() {
+    $("loiPhanTich").textContent = "";
+    $("noiDungPhanTich").innerHTML = '<p class="dangTai">Đang dựng báo cáo… (mươi giây)</p>';
+    try {
+      veTatCa(await goi("/api/phan-tich" + (ky ? "?ky=" + encodeURIComponent(ky) : "")));
+    } catch (e) {
+      $("noiDungPhanTich").innerHTML = "";
+      $("loiPhanTich").textContent = "Không tải được: " + e.message;
+    }
+  }
+
+  function kyLui(n) {
+    const t = new Date(Date.now() + 7 * 3600 * 1000);
+    const d = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - n, 1));
+    return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0");
+  }
+
+  function veNutKy() {
+    const o = $("nutKyPhanTich");
+    o.innerHTML = "";
+    for (const [nhan, gt] of [["Mặc định", ""], ["Tháng này", kyLui(0)], ["Tháng trước", kyLui(1)]]) {
+      const n = el("button", "nutNho" + (ky === gt ? " dangChon" : ""), nhan);
+      n.type = "button";
+      n.title = gt ? "" : "Ngày mùng 1 xem tháng trước, ngày khác xem tháng này";
+      n.addEventListener("click", () => { ky = gt; veNutKy(); taiLai(); });
+      o.appendChild(n);
+    }
+  }
+
+  function moMan() {
+    for (const id of ["manChu", "manTaiLen", "manChoDuyet"]) { const m = $(id); if (m) m.hidden = true; }
+    $("manPhanTich").hidden = false;
+    if (location.hash !== "#phan-tich") history.replaceState(null, "", "#phan-tich");
+    veNutKy();
+    taiLai();
+  }
+
+  function dongMan() {
+    $("manPhanTich").hidden = true;
+    $("manChu").hidden = false;
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const nut = $("thePhanTich");
+    if (nut) nut.addEventListener("click", moMan);
+    const quay = $("nutQuayPhanTich");
+    if (quay) quay.addEventListener("click", dongMan);
+    let daMoTuLink = false;
+    firebase.auth().onAuthStateChanged(function (user) {
+      if (!user) { $("manPhanTich").hidden = true; daMoTuLink = false; return; }
+      if (!daMoTuLink && location.hash === "#phan-tich") { daMoTuLink = true; moMan(); }
+    });
+    window.addEventListener("hashchange", function () {
+      if (location.hash === "#phan-tich" && firebase.auth().currentUser) moMan();
+      else if (location.hash === "#cho-duyet") $("manPhanTich").hidden = true;
+    });
+  });
+})();

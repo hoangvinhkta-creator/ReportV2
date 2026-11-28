@@ -1,0 +1,239 @@
+/* BÁO CÁO PHÂN TÍCH DOANH SỐ — chủ dự án chốt 28/11/2026.
+ *
+ * ── VÌ SAO CÓ FILE NÀY ──
+ *
+ * Lịch mới trên máy Mac: 9h nhập sổ + hiện Chờ duyệt, người duyệt xong trong
+ * khoảng 9h–10h, 10h ra MỘT báo cáo toàn diện, 12h đẩy Google Sheet. Báo cáo
+ * 10h đọc lại bảng đơn ĐÃ DỰNG (mọi lớp: khớp mã, giá vốn, giá mua MISA, BTL,
+ * sửa tay, quy đổi, KPI) và gom ra những gì người quản lý cần nhìn trong một
+ * buổi sáng. Nó KHÔNG tính lại một con số tiền nào của bảng đơn — chỉ gom.
+ *
+ * Phần nhận xét bằng lời do Claude Code trên máy Mac viết, đọc ĐÚNG JSON này
+ * (không đọc bảng đơn thô), nên mọi con số nó nói đều có gốc ở đây. Muốn đổi
+ * một luật gắn cờ thì đổi ở file này, không đổi ở câu lệnh gửi cho AI.
+ *
+ * ── HAI LOẠI CỜ CHỦ DỰ ÁN ĐÒI ──
+ *
+ *   1. DÒNG LÀM DOANH SỐ QUY ĐỔI ÂM — lợi nhuận < 0. Quy đổi = lợi nhuận ÷ hệ
+ *      số (`kpi.mjs`), nên đúng những dòng này kéo tụt KPI. Chia ba loại để
+ *      người đọc biết dòng nào là chủ ý (hàng trả lại, quà tặng 0đ) và dòng
+ *      nào đáng soi (bán dưới giá nhập). Chiết khấu gộp KHÔNG phải một mặt
+ *      hàng — đứng riêng một dòng tổng, không lẫn vào danh sách mã.
+ *
+ *   2. TỈ SUẤT CAO BẤT THƯỜNG — tỉ suất lợi nhuận của dòng ≥ 1,3 × hệ số quy
+ *      đổi của CHÍNH dòng ấy. Chủ dự án chọn ngưỡng 1,3 (28/11/2026) từ ba ví
+ *      dụ: 3% ở Nội thành (hệ số 2%), 10% ở Tín Phát (7,5%), 8% ở line khác
+ *      (5,5%) đều phải bị gắn cờ. Lãi dày bất thường thường là GIÁ NHẬP SAI
+ *      (gõ nhầm đơn vị, lấy nhầm nguồn) — và giá nhập sai thì quy đổi, KPI,
+ *      lương thưởng sai theo. Hệ số đọc từ `d.he_so_pt` mà `kpi.mjs` đã áp
+ *      (gia dụng Nội thành là 8%, không phải 2%) — không tra bảng KPI lần hai.
+ *
+ * ── KHÔNG CÓ DỮ LIỆU KHÁCH ──
+ *
+ * Đầu vào có tên, SĐT, địa chỉ khách; đầu ra thì không một trường nào. JSON
+ * này còn được gửi cho AI viết nhận xét — `bc/khach` đóng với mọi vai, và
+ * không được mở cửa sau bằng một bản báo cáo (CLAUDE.md).
+ */
+
+/** Ngưỡng "cao bất thường" — bội số của hệ số quy đổi. Chủ dự án chốt. */
+export const BOI_TY_SUAT_CAO = 1.3;
+/** Trần độ dài danh sách gắn cờ: đủ cho một tháng thật, không phình JSON. */
+const TRAN_DS = 200;
+const TOP = 15;
+
+const lamTron = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const so = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+const laSo = (v) => typeof v === "number" && Number.isFinite(v);
+const tySuat = (ln, ds) => (laSo(ln) && laSo(ds) && ds > 0 ? lamTron(ln * 100 / ds) : null);
+
+/** Một dòng có phải mặt hàng thật không (chiết khấu, phụ phí thì không). */
+const laHang = (d) => !d.la_chiet_khau && !d.la_phu_phi_co_dinh;
+
+function loaiDongAm(d) {
+  if (d.la_btl) return "tra-lai";
+  if (d.la_dong_0d || (Number(d.gia_ban) || 0) === 0) return "qua-tang-0d";
+  return "ban-lo";
+}
+
+/** Tóm tắt MỘT dòng cho danh sách gắn cờ — chỉ trường hàng hoá và tiền. */
+function tomDong(ng, don, d) {
+  return {
+    so_ct: don.so_ct, ngay: ng.ngay, line: don.line || null, nhan_vien: don.nhan_vien || null,
+    ten: d.ma_san_pham, ma: d.ma_hien || d.ma_bang_gia || null,
+    sl: Number(d.so_luong) || 0, gia_ban: so(d.gia_ban), gia_nhap: so(d.gia_nhap),
+    nguon_gia: d.nguon_gia || (d.noi_nhap_tu_kho ? "ton-kho" : d.gia_nhap !== null && d.gia_nhap !== undefined ? "tracking" : null),
+    tong_ban: Number(d.tong_ban) || 0, loi_nhuan: so(d.loi_nhuan),
+    quy_doi: so(d.doanh_so_quy_doi), he_so_pt: so(d.he_so_pt),
+    da_sua_tay: !!d.da_sua_tay,
+  };
+}
+
+function cong(bo, khoa, them, d) {
+  let o = bo.get(khoa);
+  if (!o) { o = { ...them, doanh_so: 0, loi_nhuan: 0, dong_thieu_ln: 0, so_luong: 0 }; bo.set(khoa, o); }
+  o.doanh_so = lamTron(o.doanh_so + (Number(d.tong_ban) || 0));
+  o.so_luong += laHang(d) ? Number(d.so_luong) || 0 : 0;
+  if (d.loi_nhuan === null || d.loi_nhuan === undefined) o.dong_thieu_ln++;
+  else o.loi_nhuan = lamTron(o.loi_nhuan + Number(d.loi_nhuan));
+  return o;
+}
+
+const raDs = (bo, n) => [...bo.values()]
+  .map((o) => ({ ...o, ty_suat_pt: tySuat(o.loi_nhuan, o.doanh_so) }))
+  .sort((a, b) => b.doanh_so - a.doanh_so)
+  .slice(0, n || Infinity);
+
+/** Báo cáo phân tích của MỘT kỳ.
+ *
+ *  `bang` — bảng đơn đã dựng trọn của tab [Tổng hợp] (mọi line).
+ *  `tuyChon.hom_nay` — "YYYY-MM-DD" giờ VN; "ngày xét" là ngày có đơn gần
+ *     nhất TRƯỚC hôm nay (sổ lúc 9h đã có vài đơn sáng nay — so một buổi
+ *     sáng với cả ngày là kết luận sai).
+ *  `tuyChon.cho_duyet` — bộ đếm của màn Chờ duyệt lúc này: còn việc chờ thì
+ *     báo cáo nói rõ số liệu còn tạm tính. */
+export function phanTich(bang, tuyChon) {
+  const tc = tuyChon && typeof tuyChon === "object" ? tuyChon : {};
+  if (!bang || !Array.isArray(bang.ngay)) throw new Error("phan-tich: thiếu bảng đơn");
+  const tk = bang.tom_tat_kpi || {};
+  const homNay = typeof tc.hom_nay === "string" ? tc.hom_nay : null;
+
+  const nhanVien = new Map(), nganh = new Map(), hang = new Map(), matHang = new Map();
+  const dongAm = [], tySuatCao = [];
+  const amTheoLoai = {};
+  const chietKhau = { so_dong: 0, tien: 0 };
+  const heSoLine = new Map();
+
+  for (const ng of bang.ngay) {
+    for (const don of (Array.isArray(ng.don) ? ng.don : [])) {
+      const nv = don.nhan_vien || "_chua_xac_dinh";
+      const coCk = (don.dong || []).some((d) => d.la_chiet_khau);
+      if (!nhanVien.has(nv)) nhanVien.set(nv, { nhan_vien: nv, line: don.line || null, so_don: 0,
+        dong_am: 0, dong_ty_suat_cao: 0, quy_doi: 0, doanh_so: 0, loi_nhuan: 0, dong_thieu_ln: 0, so_luong: 0 });
+      const o = nhanVien.get(nv);
+      for (const d of (Array.isArray(don.dong) ? don.dong : [])) {
+        cong(nhanVien, nv, null, d);
+        if (d.la_chiet_khau) {
+          chietKhau.so_dong++;
+          chietKhau.tien = lamTron(chietKhau.tien + (Number(d.tong_ban) || 0));
+          continue;
+        }
+        if (!laHang(d)) continue;
+        if (!d.la_gia_dung && laSo(so(d.he_so_pt)) && !heSoLine.has(don.line)) heSoLine.set(don.line, Number(d.he_so_pt));
+        cong(nganh, d.nganh_hang || "Chưa phân loại", { nganh: d.nganh_hang || "Chưa phân loại" }, d);
+        cong(hang, d.hang || "Chưa phân loại", { hang: d.hang || "Chưa phân loại" }, d);
+        const khoaMh = d.ma_bang_gia || d.khoa_ten || d.ma_san_pham;
+        const mh = cong(matHang, khoaMh, { ten: d.ma_san_pham, ma: d.ma_hien || d.ma_bang_gia || null }, d);
+        if (!mh.ma && (d.ma_hien || d.ma_bang_gia)) mh.ma = d.ma_hien || d.ma_bang_gia;
+
+        const ln = so(d.loi_nhuan);
+        if (laSo(ln) && ln < 0) {
+          const loai = loaiDongAm(d);
+          dongAm.push({ ...tomDong(ng, don, d), loai });
+          const a = amTheoLoai[loai] || (amTheoLoai[loai] = { so_dong: 0, loi_nhuan: 0 });
+          a.so_dong++; a.loi_nhuan = lamTron(a.loi_nhuan + ln);
+          o.dong_am++;
+        }
+        const ds = Number(d.tong_ban) || 0;
+        const hs = so(d.he_so_pt);
+        if (laSo(ln) && ln > 0 && ds > 0 && laSo(hs) && hs > 0 && !d.la_btl) {
+          const ts = ln * 100 / ds;
+          const nguong = hs * BOI_TY_SUAT_CAO;
+          if (ts >= nguong) {
+            const lnDon = so(don.loi_nhuan), dsDon = so(don.tong_ban);
+            tySuatCao.push({
+              ...tomDong(ng, don, d),
+              ty_suat_pt: lamTron(ts), nguong_pt: lamTron(nguong),
+              /* Phần lãi VƯỢT mức kỳ vọng (hệ số) — xếp theo nó: một tủ lạnh
+                 lãi dư 2 triệu đáng soi trước mười cái giá treo dư 5 nghìn. */
+              lai_vuot: lamTron(ln - ds * hs / 100),
+              /* Chiết khấu gộp nằm ở dòng riêng của ĐƠN, nên tỉ suất của một
+                 dòng có thể dày hơn tỉ suất thật của cả đơn. Kèm tỉ suất đơn
+                 để người đọc không gắn nhầm "bất thường" cho một đơn bình
+                 thường. */
+              don_co_chiet_khau: coCk, ty_suat_don_pt: tySuat(lnDon, dsDon),
+            });
+            o.dong_ty_suat_cao++;
+          }
+        }
+      }
+      o.so_don++;
+      if (don.bonus && laSo(Number(don.bonus.tien))) o.loi_nhuan = lamTron(o.loi_nhuan + Number(don.bonus.tien));
+      o.quy_doi = lamTron((o.quy_doi || 0) + (Number(don.doanh_so_quy_doi) || 0));
+    }
+  }
+
+  dongAm.sort((a, b) => (a.loi_nhuan || 0) - (b.loi_nhuan || 0));
+  tySuatCao.sort((a, b) => b.lai_vuot - a.lai_vuot);
+
+  /* Theo ngày — và "ngày xét": ngày có đơn gần nhất trước hôm nay. */
+  const theoNgay = bang.ngay.map((ng) => ({
+    ngay: ng.ngay, doanh_so: lamTron(ng.doanh_so), loi_nhuan: so(ng.loi_nhuan),
+    so_don: Number(ng.so_don) || (ng.don || []).length, quy_doi: so(ng.doanh_so_quy_doi),
+  })).sort((a, b) => (a.ngay < b.ngay ? -1 : 1));
+  const ngayDu = theoNgay.filter((x) => !homNay || x.ngay < homNay);
+  const xet = ngayDu.length ? ngayDu[ngayDu.length - 1] : null;
+  const truocXet = xet ? ngayDu.slice(0, -1) : [];
+  const tb = truocXet.length
+    ? lamTron(truocXet.reduce((s, x) => s + x.doanh_so, 0) / truocXet.length) : null;
+  const ngay_xet = xet ? {
+    ...xet, ty_suat_pt: tySuat(xet.loi_nhuan, xet.doanh_so),
+    doanh_so_tb_ngay_truoc: tb,
+    vs_tb_pt: tb && tb > 0 ? lamTron((xet.doanh_so - tb) * 100 / tb) : null,
+  } : null;
+
+  /* Theo line — từ bản kê KPI đã cộng sẵn (`kpi.mjs`), không cộng lại. */
+  const tienDo = laSo(tk.tien_do_pt) ? tk.tien_do_pt : null;
+  const duPhong = (qd, kpi) => {
+    if (!laSo(qd) || !tienDo || tienDo <= 0 || tienDo >= 100) return { du_phong_quy_doi: null, du_phong_dat_pt: null };
+    const dp = lamTron(qd * 100 / tienDo);
+    return { du_phong_quy_doi: dp, du_phong_dat_pt: laSo(kpi) && kpi > 0 ? lamTron(dp * 100 / kpi) : null };
+  };
+  const theoLine = Object.entries(tk.line || {}).map(([line, o]) => {
+    const vs = (tk.vs_line || {})[line] || {};
+    return {
+      line, doanh_so: so(o.doanh_so), so_don: so(o.so_don), loi_nhuan: so(o.loi_nhuan),
+      ty_suat_pt: so(o.ty_suat_loi_nhuan_pt) ?? tySuat(o.loi_nhuan, o.doanh_so),
+      he_so_pt: heSoLine.has(line) ? heSoLine.get(line) : null,
+      quy_doi: so(o.doanh_so_quy_doi), kpi: so(o.kpi), dat_pt: so(o.dat_pt),
+      ...duPhong(so(o.doanh_so_quy_doi), so(o.kpi)),
+      cham_tien_do: laSo(so(o.dat_pt)) && tienDo !== null ? so(o.dat_pt) < tienDo : null,
+      vs_thang_truoc_mtd_pt: so(vs.vs_thang_truoc_mtd_pt),
+      don_thieu_loi_nhuan: so(o.don_thieu_loi_nhuan),
+    };
+  }).sort((a, b) => (b.doanh_so || 0) - (a.doanh_so || 0));
+
+  const t = tk.tong || {};
+  const tong = {
+    doanh_so: so(t.doanh_so) ?? so(bang.tom_tat && bang.tom_tat.doanh_so),
+    so_don: so(t.so_don), loi_nhuan: so(t.loi_nhuan),
+    ty_suat_pt: so(t.ty_suat_loi_nhuan_pt), quy_doi: so(t.doanh_so_quy_doi),
+    kpi: so(t.kpi), dat_pt: so(t.dat_pt), ...duPhong(so(t.doanh_so_quy_doi), so(t.kpi)),
+    tien_do_pt: tienDo,
+    vs_thang_truoc_mtd_pt: so(t.vs_thang_truoc_mtd_pt), vs_nam_truoc_mtd_pt: so(t.vs_nam_truoc_mtd_pt),
+    don_thieu_loi_nhuan: so(t.don_thieu_loi_nhuan),
+    ty_le_ton_kho_pt: so(t.ty_le_ton_kho_pt),
+  };
+
+  const nv = [...nhanVien.values()].map((o) => ({
+    nhan_vien: o.nhan_vien, line: o.line, so_don: o.so_don, doanh_so: o.doanh_so,
+    loi_nhuan: o.loi_nhuan, ty_suat_pt: tySuat(o.loi_nhuan, o.doanh_so), quy_doi: o.quy_doi || 0,
+    dong_thieu_ln: o.dong_thieu_ln, dong_am: o.dong_am, dong_ty_suat_cao: o.dong_ty_suat_cao,
+  })).sort((a, b) => b.quy_doi - a.quy_doi);
+
+  const tg = bang.tom_tat_gia || {};
+  return {
+    ky: tc.ky || null, hom_nay: homNay,
+    nguong: { boi_ty_suat_cao: BOI_TY_SUAT_CAO },
+    tong, ngay_xet, theo_ngay: theoNgay, theo_line: theoLine, theo_nhan_vien: nv,
+    theo_nganh: raDs(nganh, TOP), theo_hang: raDs(hang, TOP), mat_hang_top: raDs(matHang, TOP),
+    co: {
+      dong_am: dongAm.slice(0, TRAN_DS),
+      dong_am_tong: { so_dong: dongAm.length, loi_nhuan: lamTron(dongAm.reduce((s, x) => s + (x.loi_nhuan || 0), 0)), theo_loai: amTheoLoai },
+      chiet_khau: chietKhau,
+      ty_suat_cao: tySuatCao.slice(0, TRAN_DS),
+      ty_suat_cao_tong: { so_dong: tySuatCao.length, lai_vuot: lamTron(tySuatCao.reduce((s, x) => s + x.lai_vuot, 0)) },
+    },
+    chua_co_gia: { so_dong: so(tg.chua_co_gia) || 0, theo_ly_do: tg.theo_ly_do || {} },
+    cho_duyet: tc.cho_duyet || null,
+  };
+}

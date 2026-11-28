@@ -26,12 +26,13 @@ import {
 import { coCauNganhHang } from "./co-cau.mjs";
 import { mucPhanLoai, apPhanLoaiTay } from "./phan-loai.mjs";
 import { keHoachCrm, doiChieuCrm } from "./doi-chieu-crm.mjs";
+import { phanTich } from "./phan-tich.mjs";
 import { hangChoDuyet } from "./cho-duyet.mjs";
 import { xuLySoMua, dungGiaMuaGon, chiMucGiaMua, dienGiaMua, kiemPhuSongMuaCaLuot } from "./so-mua.mjs";
 
 /** Số phiên bản nghiệp vụ Engine — Gateway ghi vào nhật ký cùng mỗi kết quả
  *  khi có nghiệp vụ thật; P1 dùng nó chỉ để chứng minh dây đã nối. */
-const PHIEN_BAN = "0.19.0-gia-mua-btl";
+const PHIEN_BAN = "0.20.0-phan-tich";
 
 export default class extends WorkerEntrypoint {
   /* Worker nào cũng có fetch(). Của Engine thì luôn 404 — lớp chặn CUỐI,
@@ -77,6 +78,13 @@ export default class extends WorkerEntrypoint {
    *  hỏi `env.REPORT_ENGINE.hangChoDuyet` có chưa rồi mới gọi. */
   async hangChoDuyet(bang, nguonTracking, tuyChon) {
     return hangChoDuyet(bang, nguonTracking, tuyChon);
+  }
+
+  /** Báo cáo phân tích của một kỳ (lượt 10h, chốt 28/11/2026): gom từ bảng
+   *  đơn đã dựng, gắn cờ dòng lợi nhuận âm và tỉ suất ≥ 1,3 × hệ số. Xem
+   *  `phan-tich.mjs`. Lên TRƯỚC Gateway gọi nó (bẫy số 4). */
+  async phanTich(bang, tuyChon) {
+    return phanTich(bang, tuyChon);
   }
 
   /** Số phiên bản nghiệp vụ — endpoint /api/me của Gateway gọi hàm này để

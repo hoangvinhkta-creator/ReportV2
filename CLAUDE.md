@@ -180,6 +180,15 @@ thì để trống. Khớp hàng mua ↔ hàng bán đúng hai cách: cùng kho�
 hoặc cùng mã bảng giá qua bộ khớp ở trên — không cách thứ ba. Dòng mang
 nhãn `nguon_gia: "misa-mua"`; sửa tay vẫn thắng. Luật ở
 `engine/src/so-mua.mjs`.
+Nhà cung cấp "SHOPEE ONLINE" KHÔNG phải một lần mua: đó là hàng đơn Shopee
+bị trả, kế toán nhập lại theo giá Shopee trả — bỏ khỏi nguồn giá mua (chủ
+dự án chốt 28/11/2026, danh sách đóng `NCC_KHONG_LA_GIA_MUA`, so nguyên tên).
+
+**Báo cáo phân tích 10h — chủ dự án chốt 28/11/2026.** Gắn cờ hai loại
+dòng: lợi nhuận < 0 (làm doanh số quy đổi âm), và tỉ suất lợi nhuận ≥ 1,3 ×
+hệ số quy đổi của chính dòng ấy (Nội thành 2%, gia dụng Nội thành 8%, Tín
+Phát 7,5%, line khác 5,5%). Luật ở `engine/src/phan-tich.mjs`; lời nhận xét
+của Claude Code chỉ đọc JSON của báo cáo, không tự tính con số nào.
 
 Nguồn hỏng thì BÁO LỖI, không bao giờ trả rỗng. Một sự cố mạng không được
 phép nói "không có đơn nào" thay người.

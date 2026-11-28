@@ -119,6 +119,29 @@ const GOC = path.resolve(__dirname, '..');
     ok('BTL ghép được tra theo NGÀY BÁN GỐC (13/11), không ngày trả', btlGoc.ngay_gia, '2026-11-13');
   }
 
+  console.log('\nH) "SHOPEE ONLINE" là hàng Shopee trả về, KHÔNG phải giá mua (chốt 28/11/2026)');
+  {
+    /* Shopee nhập trả MUỘN HƠN lần mua thật: chưa lọc thì nó là "lần mua gần
+       nhất" và giá vốn tụt về giá Shopee trả — đúng ca gặp thật tháng 11. */
+    const khoa = K.khoaTenHang('Máy giặt LG FX1410N5W');
+    const cay = { '2026-11': { tu: '2026-11-01', den: '2026-11-30', so_dong: 2, h: { [khoa]: { t: 'Máy giặt LG FX1410N5W', m: [
+      [20261105, 6200000, 2, 'V.NCC00009', 'CÔNG TY TNHH VIỆT HẢI'],
+      [20261113, 6744000, 1, 'SHOPEE', 'SHOPEE ONLINE'],
+    ] } } } };
+    const g = M.dungGiaMuaGon(cay);
+    ok('bản gọn bỏ lần nhập của SHOPEE ONLINE', g[khoa].m.length, 1);
+    ok('bán 14/11 → lấy lần mua THẬT 05/11, không phải lần Shopee trả 13/11',
+       M.timGiaMua(M.chiMucGiaMua(g, null), { khoaTen: khoa }, '2026-11-14').gia, 6200000);
+    /* Bản gọn đã ghi TRƯỚC luật này vẫn mang dòng Shopee: chỉ mục phải lọc. */
+    const gonCu = { [khoa]: { t: 'Máy giặt LG FX1410N5W', m: [[20261105, 6200000, 'CÔNG TY TNHH VIỆT HẢI'], [20261113, 6744000, 'SHOPEE ONLINE']] } };
+    ok('bản gọn cũ: chỉ mục cũng lọc', M.timGiaMua(M.chiMucGiaMua(gonCu, null), { khoaTen: khoa }, '2026-11-14').gia, 6200000);
+    const chiShopee = { '2026-11': { h: { [khoa]: { t: 'x', m: [[20261113, 6744000, 1, 'S', 'Shopee  online']] } } } };
+    ok('chỉ có lần Shopee → mặt hàng không có giá mua (để trống, vào Chờ duyệt)', M.dungGiaMuaGon(chiShopee)[khoa], undefined);
+    ok('so NGUYÊN tên, không so chứa chuỗi: NCC thật có chữ Shopee vẫn giữ',
+       M.laNccLoai('CÔNG TY TNHH SHOPEE MALL LG'), false);
+    ok('chữ hoa/thường, khoảng trắng thừa vẫn nhận ra', M.laNccLoai('  shopee   Online '), true);
+  }
+
   console.log('\nG) Gateway + Engine nối đúng');
   {
     const GW = doc('src/index.js'), ENG = doc('engine/src/index.js'), LUAT = doc('CLAUDE.md');

@@ -26,6 +26,18 @@ P2/P3 (LINE, đối chiếu, bố cục) vẫn nằm nguyên bên dưới mục 
 trên đây chỉ tóm lại đúng trạng thái ĐANG ĐÚNG hôm nay, không phải nhật
 ký từng lượt.
 
+**LƯỢT 28/11/2026 (d) — LỊCH 9H/10H/12H + BÁO CÁO PHÂN TÍCH.** Chủ dự án
+chốt: (1) máy Mac nhập sổ bán + sổ mua lúc **9h00** (bỏ 18h00) rồi hiện hộp
+thoại Chờ duyệt; **10h00** dựng báo cáo phân tích (`GET /api/phan-tich`,
+`engine/src/phan-tich.mjs`) và cho Claude Code viết nhận xét (`POST
+/api/phan-tich/nhan-xet` → `bc/quyetdinh/phan-tich/<kỳ>/<ngày>`); **12h00**
+đẩy Google Sheet. Máy tắt lúc tới giờ thì lượt kế tiếp chạy bù theo thứ tự.
+(2) Cờ báo cáo: dòng lợi nhuận âm (ba loại: bán dưới giá nhập, quà 0đ, hàng
+trả lại; chiết khấu gộp đứng riêng) và tỉ suất ≥ 1,3 × hệ số của dòng.
+(3) Ô "Giá nhập khác" ở Chờ duyệt gõ theo NGHÌN đồng như cả app (gặp thật:
+gõ 13500 bị ghi 13.500 đ). (4) Tên đã "Bỏ qua" mà thiếu giá nay vào nhóm
+Giá nhập của Chờ duyệt. (5) "SHOPEE ONLINE" bị loại khỏi nguồn giá mua.
+
 **LƯỢT 28/11/2026 (c) — GIÁ MUA MISA + LUẬT BTL MỚI.** Chủ dự án chốt:
 (1) **Sổ chi tiết mua hàng** MISA là nguồn giá DỰ PHÒNG khi Tracking không
 có giá ngày bán — đơn giá sau chiết khấu, lần mua gần nhất vào/trước ngày

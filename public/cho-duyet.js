@@ -1,7 +1,7 @@
 /* MÀN CHỜ DUYỆT — chủ dự án chốt 28/11/2026.
  *
  * Mở thẳng bằng `https://reports.tinphatcrm.com/#cho-duyet` — đúng đường mà
- * hộp thoại 18h00 trên máy Mac mở ra — hoặc bằng nút "Chờ duyệt" trên đầu
+ * hộp thoại 9h00 trên máy Mac mở ra — hoặc bằng nút "Chờ duyệt" trên đầu
  * trang. Không phải bấm qua tab line hay tháng nào.
  *
  * TOÀN BỘ những gì file này làm:
@@ -200,9 +200,14 @@
     } else {
       so.appendChild(el("span", null, "Sổ: " + (x.gia_so === null ? "chưa có giá" : dong(x.gia_so))));
       so.appendChild(el("span", null, "CRM: " + (x.gia_crm === null ? "không có" : dong(x.gia_crm))));
-      if (x.ly_do) so.appendChild(el("span", "viDu", "(" + x.ly_do + ")"));
+      if (x.ly_do && !x.bo_qua) so.appendChild(el("span", "viDu", "(" + x.ly_do + ")"));
     }
     muc.appendChild(so);
+    if (x.bo_qua) {
+      muc.appendChild(el("p", "viDu",
+        "Tên đã \u201cBỏ qua\u201d (không có trên bảng giá) và sổ mua MISA cũng không có tên này. "
+        + "Gõ giá nhập; phí giao, phí lắp thì gõ 0."));
+    }
     const hang = el("div", "hangNut");
     if (x.loai === "btl" && x.goi_y) {
       const nut = el("button", "nutDuyet chinh",
@@ -230,17 +235,36 @@
       }).catch(() => {}));
       hang.appendChild(giu);
     }
+    /* Ô này gõ theo NGHÌN ĐỒNG, đúng như ô sửa giá ở bảng Đơn hàng và mọi
+       cột tiền của report — bản trước gõ theo đồng, nên người gõ "13500"
+       (ý 13,5 triệu, quen tay với cả app) bị ghi 13.500 đ và lợi nhuận phồng
+       lên gấp nhiều lần (gặp thật 28/11/2026). Đổi sang đồng ở đây là ĐỊNH
+       DẠNG ở biên, cùng phép ×1.000 với `don-hang.js`; dòng "= … đ" hiện
+       ngay số đồng sẽ ghi để mắt bắt được nếu gõ lệch đơn vị. */
     const o = el("input", "oGiaTay");
-    o.type = "number"; o.min = "0"; o.step = "1000"; o.placeholder = "Giá nhập khác (đ)";
+    o.type = "text"; o.inputMode = "decimal"; o.placeholder = "Giá nhập khác (nghìn đ)";
+    o.title = "Gõ theo nghìn đồng: 13500 = 13.500.000 đ";
+    const xem = el("span", "viDu xemGia", "");
+    const doiDong = () => {
+      const t = o.value.trim().replace(/\./g, "").replace(",", ".");
+      if (!t) return null;
+      const n = Number(t);
+      return Number.isFinite(n) && n >= 0 ? Math.round(n * 1000) : NaN;
+    };
+    o.addEventListener("input", () => {
+      const d = doiDong();
+      xem.textContent = d === null ? "" : Number.isNaN(d) ? "không phải số" : "= " + dong(d);
+    });
     const luu = el("button", "nutNho", "Lưu giá này");
     luu.type = "button";
     luu.addEventListener("click", () => {
-      const n = Number(o.value);
-      if (!o.value || !Number.isFinite(n) || n < 0) { datLoi(muc, "Gõ một con số giá nhập."); return; }
-      bam(luu, muc, () => luuGia(muc, x, n)).catch(() => {});
+      const d = doiDong();
+      if (d === null || Number.isNaN(d)) { datLoi(muc, "Gõ giá nhập theo nghìn đồng, ví dụ 13500 = 13.500.000 đ."); return; }
+      bam(luu, muc, () => luuGia(muc, x, d)).catch(() => {});
     });
     hang.appendChild(o);
     hang.appendChild(luu);
+    hang.appendChild(xem);
     muc.appendChild(hang);
     muc._x = x;
     return muc;
@@ -307,7 +331,7 @@
     n2.dau.appendChild(nutHetPl);
 
     veNhom(o, "Giá nhập",
-      "Lệch với giá nhân viên khai bên CRM, hoặc chưa có giá. \"Lấy giá CRM\" ghi giá ấy làm giá nhập của dòng; \"Giữ giá sổ\" là đã xem, sổ đúng.",
+      "Lệch với giá nhân viên khai bên CRM, hoặc chưa có giá. \"Lấy giá CRM\" ghi giá ấy làm giá nhập của dòng; \"Giữ giá sổ\" là đã xem, sổ đúng. Ô giá gõ theo NGHÌN đồng (13500 = 13.500.000 đ).",
       duLieu.gia_nhap, veMucGia);
     capNhatNutHet();
   }
@@ -345,7 +369,7 @@
   }
 
   function moMan() {
-    for (const id of ["manChu", "manTaiLen"]) { const m = $(id); if (m) m.hidden = true; }
+    for (const id of ["manChu", "manTaiLen", "manPhanTich"]) { const m = $(id); if (m) m.hidden = true; }
     $("manChoDuyet").hidden = false;
     if (location.hash !== "#cho-duyet") history.replaceState(null, "", "#cho-duyet");
     veNutKy();
@@ -365,7 +389,7 @@
     if (the) the.addEventListener("click", moMan);
     const quay = $("nutQuayChoDuyet");
     if (quay) quay.addEventListener("click", dongMan);
-    /* Mở thẳng từ link `#cho-duyet` (hộp thoại 18h00 trên máy Mac). Chờ đăng
+    /* Mở thẳng từ link `#cho-duyet` (hộp thoại 9h00 trên máy Mac). Chờ đăng
        nhập xong rồi mới mở — trước đó Gateway chưa có token để hỏi. */
     let daMoTuLink = false;
     firebase.auth().onAuthStateChanged(function (user) {
