@@ -904,7 +904,7 @@ async function docDoanhSoLineMoc(env, kyMoc, huaBangLine, rid, nhan) {
 
 /* Lệch múi giờ VN so với UTC. Worker chạy ở UTC, còn "hôm nay" và "kỳ này"
    là khái niệm của NGƯỜI DÙNG — đọc theo đồng hồ của họ. Dùng ở hai chỗ:
-   mốc cắt "tính tới hôm nay" ngay dưới đây, và lượt đẩy Sheet 17h30. Khai
+   mốc cắt "tính tới hôm nay" ngay dưới đây, và kế hoạch đẩy Sheet. Khai
    MỘT bản, vì hai bản lệch nhau là hai màn hình nói hai ngày khác nhau. */
 const VN_LECH_MS = 7 * 3600 * 1000;
 
@@ -2472,8 +2472,9 @@ const layCoCau = boc(true, async ({ request, env, rid }) => {
 /* =================== ĐẨY SANG GOOGLE SHEET (13/09/2026) ===================
  *
  * Chủ dự án chốt: mỗi tháng tạo một Sheet mới cho từng nhân viên, dán link
- * vào tab line tương ứng, rồi 17h30 hằng ngày app tự ghi sang — cộng một nút
- * bấm tay cho lượt vừa tải sổ xong, khỏi phải chờ tới giờ.
+ * vào tab line tương ứng, rồi app tự ghi sang mỗi ngày — cộng một nút bấm tay
+ * cho lượt vừa tải sổ xong. Lượt tự động chạy NGAY SAU lượt nhập sổ tự động
+ * (xem "Kế hoạch đẩy Sheet" bên dưới), không theo giờ cố định nữa.
  *
  * VÌ SAO LINK LÀ DỮ LIỆU SỬA ĐƯỢC TRÊN MÀN HÌNH, khác hẳn repo Marketing:
  * bên đó `SHEET_ID` nằm trong `wrangler.toml` và đổi nó phải qua một commit,
@@ -2590,7 +2591,7 @@ const datSheetLink = boc("quantri", async ({ nguoi, request, env, rid }) => {
 
   const dia = phanTichLink(than.link);
   /* Từ chối NGAY lúc lưu, không đợi tới lượt đẩy mới hỏng: người dán link
-     đang nhìn màn hình lúc này, còn lượt 17h30 thì không ai ngồi đó. */
+     đang nhìn màn hình lúc này, còn lượt tự động thì không ai ngồi đó. */
   if (dia.loi) throw new LoiXacThuc(400, "link-hong:" + dia.loi, dia.loi);
 
   const link = String(than.link).trim();
@@ -2640,6 +2641,56 @@ const daySheet = boc("quantri", async ({ nguoi, request, env, rid }) => {
   }
 });
 
+/* =================== Kế hoạch đẩy Sheet sau lượt nhập sổ ===================
+ *
+ * Chủ dự án chốt 28/11/2026: BỎ lịch cố định 17h30. Lượt đẩy chạy ngay sau
+ * lượt nhập sổ tự động (18h00 trên máy Mac của chủ dự án; máy tắt thì 9h00
+ * sáng hôm sau). Lý do: 17h30 chạy TRƯỚC 18h00, nên Sheet luôn mang số của
+ * hôm qua.
+ *
+ * Máy Mac hỏi kế hoạch ở đây rồi gọi `POST /api/day-sheet` cho TỪNG cặp
+ * (kỳ, line) — mỗi cặp một request riêng, đúng đường nút "Đẩy sang Sheet"
+ * đang dùng. Không gộp cả chục lượt dựng bảng vào MỘT request: mỗi lượt đọc
+ * Firebase, Tracking, Google, và dồn hết vào một request là đụng trần
+ * subrequest/CPU của Worker. Một line hỏng vì thế cũng không làm dừng các
+ * line còn lại — mỗi line là một request độc lập.
+ *
+ * Đẩy kỳ HIỆN TẠI và kỳ LIỀN TRƯỚC. Kỳ trước có mặt vì đầu tháng chủ dự án
+ * còn sửa sổ tháng cũ vài hôm; chỉ đẩy kỳ hiện tại thì những lượt sửa ấy
+ * nằm lại trên màn hình mà không bao giờ sang tới Sheet. Line nào chưa khai
+ * link thì `dayMotLine` trả `bo_qua` — không phải lỗi, và cũng không gọi
+ * Google lượt nào.
+ *
+ * "Hiện tại" tính theo giờ VN chứ không theo UTC: lượt chạy bù 9h00 sáng
+ * ngày 1 là 2h00 UTC cùng ngày, nhưng một lượt chạy tay lúc khuya sẽ lệch
+ * sang tháng trước nếu lấy tháng theo UTC. Kỳ là một khái niệm của người
+ * dùng, nên đọc theo múi giờ của người dùng.
+ *
+ * Kế hoạch (kỳ nào, line nào, thứ tự nào) nằm ở ĐÂY chứ không nằm trong
+ * script trên máy Mac: thêm một line thì chỉ sửa `bc/quyetdinh/line`, script
+ * không phải biết. */
+
+/** Kỳ "YYYY-MM" theo giờ VN, lùi `luiThang` tháng. */
+function kyVN(luc, luiThang) {
+  const d = new Date(luc + VN_LECH_MS);
+  const m = d.getUTCMonth() - (luiThang || 0);
+  const t = new Date(Date.UTC(d.getUTCFullYear(), m, 1));
+  return t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0");
+}
+
+/** Cặp (kỳ, line) cần đẩy, theo đúng thứ tự sẽ đẩy. */
+function keHoachDaySheet(luc, thuTu) {
+  return { ky: [kyVN(luc, 0), kyVN(luc, 1)], line: thuTu.slice() };
+}
+
+const layKeHoachDaySheet = boc("quantri", async ({ env }) => {
+  const bangLine = await docDb("bc/quyetdinh/line", env);
+  if (!bangLine.ok || !bangLine.val || !Array.isArray(bangLine.val.thu_tu)) {
+    throw new LoiXacThuc(503, "khong-doc-duoc-bang-line:" + chiTietLoi(bangLine));
+  }
+  return keHoachDaySheet(Date.now(), bangLine.val.thu_tu);
+});
+
 const API_ROUTES = new Map([
   ["GET /api/me", layMe],
   ["GET /api/bao-cao/suc-khoe", laySucKhoeCongTy],
@@ -2662,6 +2713,7 @@ const API_ROUTES = new Map([
   ["POST /api/bonus", datBonus],
   ["POST /api/sheet-link", datSheetLink],
   ["POST /api/day-sheet", daySheet],
+  ["GET /api/day-sheet/ke-hoach", layKeHoachDaySheet],
   ["GET /api/co-cau", layCoCau],
   ["GET /api/bao-hanh", layBaoHanh],
   ["POST /api/kich-hoat", datKichHoat],
@@ -2785,74 +2837,9 @@ async function xuLy(request, env) {
   return env.ASSETS.fetch(request);
 }
 
-/* =================== Lượt đẩy Sheet tự động (cron) ===================
- *
- * 17h30 giờ VN mỗi ngày — `wrangler.toml` khai `30 10 * * *` (UTC+7).
- *
- * Đẩy kỳ HIỆN TẠI và kỳ LIỀN TRƯỚC. Kỳ trước có mặt vì đầu tháng chủ dự án
- * còn sửa sổ tháng cũ vài hôm; chỉ đẩy kỳ hiện tại thì những lượt sửa ấy
- * nằm lại trên màn hình mà không bao giờ sang tới Sheet. Line nào chưa khai
- * link thì `dayMotLine` trả `bo_qua` — không phải lỗi, và cũng không gọi
- * Google lượt nào.
- *
- * "Hiện tại" tính theo giờ VN chứ không theo UTC: 17h30 VN là 10h30 UTC
- * cùng ngày, nhưng một lượt chạy tay lúc khuya sẽ lệch sang tháng trước nếu
- * lấy tháng theo UTC. Kỳ là một khái niệm của người dùng, nên đọc theo múi
- * giờ của người dùng.
- *
- * MỘT LINE HỎNG KHÔNG ĐƯỢC LÀM DỪNG CÁC LINE CÒN LẠI — chạy tuần tự và bắt
- * lỗi từng lượt. Lỗi ghi xuống `day_loi` cạnh link để lượt mở màn hình sau
- * còn thấy, và vào nhật ký để `wrangler tail` đọc được ngay.
- */
-
-/** Kỳ "YYYY-MM" theo giờ VN, lùi `luiThang` tháng. */
-function kyVN(luc, luiThang) {
-  const d = new Date(luc + VN_LECH_MS);
-  const m = d.getUTCMonth() - (luiThang || 0);
-  const t = new Date(Date.UTC(d.getUTCFullYear(), m, 1));
-  return t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0");
-}
-
-async function dayTheoLich(env, luc, rid) {
-  if (!env.REPORT_ENGINE) { nhatKy({ rid, duong: "cron/day-sheet", ly: "thieu-engine" }); return; }
-
-  const bangLine = await docDb("bc/quyetdinh/line", env);
-  if (!bangLine.ok || !bangLine.val || !Array.isArray(bangLine.val.thu_tu)) {
-    nhatKy({ rid, duong: "cron/day-sheet", ly: "khong-doc-duoc-bang-line" });
-    return;
-  }
-
-  let day = 0, boQua = 0, hong = 0;
-  for (const ky of [kyVN(luc, 0), kyVN(luc, 1)]) {
-    for (const line of bangLine.val.thu_tu) {
-      try {
-        const ra = await dayMotLine(env, ky, line, rid);
-        if (ra.bo_qua) { boQua++; continue; }
-        day++;
-        nhatKy({ rid, duong: "cron/day-sheet", ky, line, so_dong: ra.so_dong });
-      } catch (e) {
-        hong++;
-        const vi = e instanceof LoiSheet ? e.vi : ((e && (e.ly || e.message)) || "khong-ro");
-        /* Ghi lỗi cạnh link, nuốt lỗi của chính lượt ghi ấy: không ghi được
-           dấu lỗi thì vẫn phải chạy tiếp line sau. */
-        try { await vaDb(DUONG_SHEET + "/" + ky + "/" + line, { day_loi: vi }, env); }
-        catch (e2) { /* nhật ký bên dưới đã nói đủ */ }
-        nhatKy({ rid, duong: "cron/day-sheet", ky, line, loi: vi });
-      }
-    }
-  }
-  nhatKy({ rid, duong: "cron/day-sheet", xong: true, day, bo_qua: boQua, hong });
-}
-
 export default {
   async fetch(request, env, ctx) {
     const res = await xuLy(request, env);
     return withSecurityHeaders(res);
-  },
-
-  /** Cloudflare gọi hàm này theo `[triggers] crons` của `wrangler.toml`. */
-  async scheduled(event, env, ctx) {
-    ctx.waitUntil(dayTheoLich(env, (event && event.scheduledTime) || Date.now(),
-                              crypto.randomUUID()));
   },
 };

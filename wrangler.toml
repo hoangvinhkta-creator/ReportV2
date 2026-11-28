@@ -43,16 +43,19 @@ zone_name = "tinphatcrm.com"
 enabled = true
 invocation_logs = true
 
-# ---- Lượt đẩy Google Sheet tự động (13/09/2026) ----
+# ---- Lượt đẩy Google Sheet tự động ----
 #
-# Chủ dự án chốt 17h30 giờ VN mỗi ngày. Cron của Cloudflare chạy theo UTC và
-# KHÔNG có ô khai múi giờ, nên 17:30 +07:00 phải quy đổi tay thành 10:30 UTC.
-# Cùng ngày, không lùi ngày — 17h30 trừ 7 tiếng vẫn nằm trong ngày ấy.
+# 13/09/2026 chốt 17h30 giờ VN theo cron. 28/11/2026 chủ dự án BỎ lịch cố
+# định: lượt đẩy chạy ngay sau lượt nhập sổ tự động 18h00 trên máy Mac (máy
+# tắt thì 9h00 sáng hôm sau) — xem `GET /api/day-sheet/ke-hoach` trong
+# `src/index.js`. 17h30 chạy TRƯỚC giờ nhập sổ nên Sheet luôn chậm một ngày.
 #
-# Đổi giờ thì sửa ĐÚNG ở đây và nhớ quy đổi lại; `kiem/day-sheet.js` canh con
-# số này khớp với 17h30 để không ai sửa một nửa.
+# PHẢI để `crons = []`, KHÔNG được xoá cả khoá `[triggers]`: thiếu khoá thì
+# `wrangler deploy` để NGUYÊN cron cũ trên Cloudflare, và cron ấy sẽ gọi một
+# Worker không còn `scheduled()` — lỗi mỗi ngày mà không ai thấy.
+# `kiem/day-sheet.js` canh đúng điều này.
 [triggers]
-crons = ["30 10 * * *"]
+crons = []
 
 # ---- Cửa chặn của bộ kiểm (CLAUDE.md: "Bộ kiểm hỏng là build hỏng") ----
 #

@@ -273,16 +273,23 @@ console.log('\nJ) Nguồn hỏng thì KHÔNG đẩy (CLAUDE.md — "Nguồn hỏ
      /day_luc: \{ "\.sv": "timestamp" \}, day_loi: null/.test(GW), true);
 }
 
-console.log('\nK) Lượt tự động 17h30 giờ VN');
+console.log('\nK) Lượt tự động: chạy SAU lượt nhập sổ, không theo giờ cố định (28/11/2026)');
 {
-  ok('wrangler khai cron 30 10 * * * (= 17h30 +07:00)',
-     /crons = \["30 10 \* \* \*"\]/.test(WRANGLER), true);
-  ok('Worker có handler scheduled()', /async scheduled\(event, env, ctx\)/.test(GW), true);
-  ok('đẩy kỳ hiện tại VÀ kỳ liền trước (đầu tháng còn sửa sổ tháng cũ)',
+  /* Bỏ cron 17h30 vì nó chạy TRƯỚC lượt nhập sổ 18h00 → Sheet chậm một
+     ngày. Máy Mac hỏi kế hoạch rồi đẩy từng (kỳ, line) bằng /api/day-sheet. */
+  ok('wrangler khai crons = [] (mảng rỗng, KHÔNG xoá khoá — thiếu khoá thì cron cũ còn nguyên)',
+     /\[triggers\]\s*\ncrons = \[\]/.test(WRANGLER), true);
+  ok('wrangler không còn cron 17h30', /30 10 \* \* \*"/.test(WRANGLER), false);
+  ok('Worker không còn handler scheduled()', /async scheduled\(/.test(GW), false);
+  ok('có đường GET /api/day-sheet/ke-hoach',
+     /\["GET \/api\/day-sheet\/ke-hoach", layKeHoachDaySheet\]/.test(GW), true);
+  ok('kế hoạch chỉ cho vai quản trị (đẩy là GHI ra ngoài)',
+     /const layKeHoachDaySheet = boc\("quantri",/.test(GW), true);
+  ok('kế hoạch: kỳ hiện tại VÀ kỳ liền trước (đầu tháng còn sửa sổ tháng cũ)',
      /\[kyVN\(luc, 0\), kyVN\(luc, 1\)\]/.test(GW), true);
   ok('kỳ tính theo giờ VN, không theo UTC', /VN_LECH_MS = 7 \* 3600 \* 1000/.test(GW), true);
-  ok('một line hỏng KHÔNG làm dừng các line còn lại (try trong vòng lặp)',
-     /for \(const line of bangLine\.val\.thu_tu\) \{\s*try \{/.test(GW), true);
+  ok('không đọc được bảng line thì BÁO LỖI, không trả kế hoạch rỗng',
+     /layKeHoachDaySheet[\s\S]{0,300}throw new LoiXacThuc\(503, "khong-doc-duoc-bang-line:/.test(GW), true);
 }
 
 console.log('\nL) LUẬT SỐ 1 — trình duyệt không dựng một ô nào của Sheet');
