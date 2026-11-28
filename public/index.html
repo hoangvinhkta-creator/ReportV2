@@ -383,6 +383,28 @@
 
   /* Hai cột icon cuối bảng. Ở lượt này nút còn `disabled` — Sửa/Xoá là việc
      của P3 lượt 2; hiện ra mờ để thấy trước chỗ, bấm vào không làm gì. */
+  /* ---- Màn Chờ duyệt (28/11/2026) ----
+     Nút Duyệt là thứ duy nhất có NỀN trên màn này — chủ dự án chốt "chỉ bấm
+     duyệt", nên mắt phải rơi ngay vào nó. Mục vừa duyệt mờ đi rồi biến mất
+     tại chỗ, không vẽ lại cả danh sách (không nhảy dòng). */
+  .tomTatChoDuyet { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+  .nhomDuyet .dauNhom { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .mucDuyet { border-top: 1px solid #f3f4f6; padding: 10px 0; transition: opacity .3s; }
+  .mucDuyet.daDuyet { opacity: .25; }
+  .mucTen { font-weight: 600; font-size: 14px; }
+  .hangNut { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+  .nutDuyet {
+    border: 1px solid #16a34a; background: #fff; color: #15803d; border-radius: 8px;
+    padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .nutDuyet.chinh { background: #16a34a; color: #fff; }
+  .nutDuyet:hover:not(:disabled) { filter: brightness(.95); }
+  .nutDuyet:disabled { opacity: .5; cursor: default; }
+  .soSanhGia { display: flex; gap: 16px; font-size: 13px; margin-top: 4px; }
+  .oGiaTay { width: 150px; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; }
+  .loiMuc { margin: 6px 0 0; }
+  #nutKyChoDuyet .dangChon { background: rgba(29,91,234,.10); color: #1d5bea; }
+
   /* ---- Gán mã sản phẩm (P4) ----
      Dòng ĐÃ phân loại hiện y như trước (chủ dự án chốt): không tô, không
      thêm chữ. Chỉ dòng CHƯA phân loại mới khác đi — đủ để lướt mắt là thấy
@@ -1103,6 +1125,8 @@
     <h1>Báo cáo Kinh doanh</h1>
     <div class="aiDangNhap">
       <b id="tenNguoiDung"></b>
+      <!-- Màn Chờ duyệt (28/11/2026) — cũng mở thẳng bằng link #cho-duyet. -->
+      <button class="dangXuat" id="theChoDuyet" type="button">Chờ duyệt</button>
       <button class="dangXuat" id="theNhapSo" type="button">Nhập sổ</button>
       <button class="dangXuat" id="nutDangXuat" type="button">Đăng xuất</button>
     </div>
@@ -1156,6 +1180,21 @@
     <div id="veBaoHanh"></div>
   </section>
 </div>
+
+<!-- MÀN CHỜ DUYỆT (28/11/2026). Ruột do cho-duyet.js vẽ từ /api/cho-duyet —
+     ba nhóm, gợi ý và cờ "chắc" đều do Engine tính (LUẬT SỐ 1). -->
+<section id="manChoDuyet" class="wrap" hidden>
+  <header class="thanhTren">
+    <h1>Chờ duyệt</h1>
+    <div class="aiDangNhap">
+      <span id="nutKyChoDuyet"></span>
+      <button class="dangXuat" id="nutQuayChoDuyet" type="button">← Quay lại</button>
+    </div>
+  </header>
+  <p class="canhBao" id="loiChoDuyet"></p>
+  <div id="tomTatChoDuyet"></div>
+  <div id="dsChoDuyet"></div>
+</section>
 
 <section id="manTaiLen" class="wrap" hidden>
   <header class="thanhTren">
@@ -1327,6 +1366,9 @@ firebase.auth().onAuthStateChanged(async (user) => {
      người dùng bấm, nhưng khai báo trước cho khỏi phụ thuộc thời điểm. -->
 <script src="/gan-ma.js"></script>
 <script src="/phan-loai.js"></script>
+<!-- cho-duyet.js nạp SAU gan-ma.js và phan-loai.js: nút "Chọn khác…" mở lại
+     đúng hai lớp phủ ấy (window.GanMa, window.PhanLoai). -->
+<script src="/cho-duyet.js"></script>
 <script src="/don-hang.js"></script>
 <!-- bao-hanh.js nạp SAU don-hang.js: nó vẽ hàng tab cấp 1 và gọi sang
      `window.DonHang` lúc người dùng quay về màn báo cáo. -->

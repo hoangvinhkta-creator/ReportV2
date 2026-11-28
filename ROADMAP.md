@@ -26,6 +26,23 @@ P2/P3 (LINE, đối chiếu, bố cục) vẫn nằm nguyên bên dưới mục 
 trên đây chỉ tóm lại đúng trạng thái ĐANG ĐÚNG hôm nay, không phải nhật
 ký từng lượt.
 
+**LƯỢT 28/11/2026 (b) — MÀN CHỜ DUYỆT + GỢI Ý.** Chủ dự án chốt: (1) máy
+được GỢI Ý mã / hãng / ngành cho tên đang trong hàng chờ, nhưng không bao
+giờ tự ghi (CLAUDE.md, mục Khớp mã); (2) sau lượt nhập sổ 18h00, máy Mac
+hiện hộp thoại "Có N mục chờ duyệt" — một nút mở thẳng
+`reports.tinphatcrm.com/#cho-duyet`; (3) gồm cả duyệt lệch giá nhập CRM.
+`GET /api/cho-duyet?ky=` (chỉ đọc, dựng bằng đúng `dungBangDonHang` của tab
+[Tổng hợp]) → Engine `hangChoDuyet` (`engine/src/cho-duyet.mjs`) gom ba
+nhóm: gán mã (gom theo tên, gợi ý tối đa 3 mã, cờ `chac`), phân loại (tên đã
+"bỏ qua" mà thiếu hãng/ngành), giá nhập (dòng lệch CRM / sổ thiếu mà CRM có
+/ cả hai thiếu). Mỗi nút Duyệt đi đúng đường sửa tay đang có
+(`/api/gan-ma`, `/api/phan-loai`, `/api/sua-dong`); đường ghi MỚI duy nhất
+là `POST /api/cho-duyet/giu-gia` → `bc/quyetdinh/giu-gia/<kỳ>/<khoá dòng>`
+cho "Giữ giá sổ" (ẩn khi hai con số còn y như lúc bấm). Bộ kiểm:
+`kiem/cho-duyet.js`.
+
+---
+
 **LƯỢT 28/11/2026 — NHẬP SỔ TỰ ĐỘNG 18H00, ĐẨY SHEET CHẠY NGAY SAU ĐÓ.**
 Chủ dự án chốt: (1) máy Mac tự tải "Sổ chi tiết bán hàng" từ MISA (Xuất
 Excel dạng DỮ LIỆU — dạng mẫu in có đầu trang công ty, sai bố cục) và tải

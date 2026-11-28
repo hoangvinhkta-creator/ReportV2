@@ -153,6 +153,17 @@ Màn gán đã có sẵn bên Tracking và được dựng đúng cho việc nà
 chọn, không có lựa chọn thứ ba: một mã ĐÃ CÓ trên bảng giá, hoặc "bỏ qua".
 Cần mã mới thì thêm bên Bảng giá trước rồi quay lại chọn.
 
+**GỢI Ý trên màn Chờ duyệt — chủ dự án chốt 28/11/2026.** Máy được ĐỀ
+XUẤT mã (và hãng/ngành cho tên không có mã) cho những tên ĐANG nằm trong
+hàng chờ, để người chỉ còn bấm Duyệt. Gợi ý KHÔNG BAO GIỜ tự ghi: nó chỉ
+thành quyết định khi người bấm, và lượt bấm đi đúng đường gán tay
+(`/api/gan-ma`, `/api/phan-loai`). Nút "Duyệt hết" cũng là người bấm một
+lượt cho những gợi ý Engine gắn `chac` mà người đang nhìn thấy trên màn
+hình. Hai cách khớp TỰ ĐỘNG ở trên KHÔNG đổi một chữ. Gợi ý vẫn giữ kỷ
+luật biên từ — so TRỌN từ, không chuỗi con, không Levenshtein — và hãng/
+ngành chỉ chọn trong danh sách đóng của Tracking. Luật gợi ý nằm ở
+`engine/src/cho-duyet.mjs`.
+
 ## Nguồn dữ liệu giá
 
 Giá vốn theo ngày bán đọc từ Tracking qua `POST /api/min-ngay`, khoá đi ở

@@ -105,7 +105,7 @@ const chuanTu = (s) => String(s == null ? "" : s)
   .replace(/đ/g, "d").replace(/Đ/g, "D")
   .toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 
-const catTu = (s) => { const c = chuanTu(s); return c ? c.split(" ") : []; };
+export const catTu = (s) => { const c = chuanTu(s); return c ? c.split(" ") : []; };
 
 /** Ba khoản PHỤ PHÍ CỐ ĐỊNH trên sổ — không phải một mặt hàng bán ra, nên
  *  KHÔNG cần khớp mã bảng giá (chủ dự án chốt 12/09/2026). Giá vốn của

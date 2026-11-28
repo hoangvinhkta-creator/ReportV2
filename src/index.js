@@ -469,6 +469,10 @@ const DUONG_BONUS = "bc/quyetdinh/bonus";
    Nhánh `bc/quyetdinh` cho vai quantri|quanly ĐỌC (rules đã chạy sẵn), còn
    GHI thì chỉ qua Gateway và chỉ vai `quantri` — xem `datSheetLink`. */
 const DUONG_SHEET = "bc/quyetdinh/sheet";
+/* Dòng lệch giá nhập CRM mà người đã bấm "Giữ giá sổ" trên màn Chờ duyệt
+   (28/11/2026): `<kỳ>/<khoá dòng>` → { gia_so, gia_crm, boi, luc }. Quyết
+   định về MỘT DÒNG nên khoá theo kỳ + khoá dòng, đúng khuôn `bc/quyetdinh/dong`. */
+const DUONG_GIU_GIA = "bc/quyetdinh/giu-gia";
 
 /* ---- Kích hoạt bảo hành (19/09/2026) ----
 
@@ -2691,6 +2695,91 @@ const layKeHoachDaySheet = boc("quantri", async ({ env }) => {
   return keHoachDaySheet(Date.now(), bangLine.val.thu_tu);
 });
 
+/* =================== MÀN CHỜ DUYỆT (28/11/2026) ===================
+ *
+ * Gom việc còn dở của MỘT kỳ về một chỗ: tên hàng chờ gán mã (kèm gợi ý),
+ * tên chờ phân loại (kèm gợi ý), dòng giá nhập lệch CRM hay thiếu. Máy Mac
+ * hỏi đường này sau lượt nhập sổ 18h00 để hiện hộp thoại "Có N mục chờ
+ * duyệt"; màn `#cho-duyet` hỏi nó để vẽ danh sách.
+ *
+ * ĐƯỜNG NÀY CHỈ ĐỌC. Mỗi lượt Duyệt đi đúng đường sửa tay đang có —
+ * `/api/gan-ma`, `/api/phan-loai`, `/api/sua-dong` — cộng đúng một đường
+ * mới cho "Giữ giá sổ" ngay dưới. Không có đường ghi thứ hai cho cùng một
+ * quyết định: hai đường là hai bộ chốt, và chỗ chúng trôi khỏi nhau là chỗ
+ * một quyết định sai lọt qua.
+ *
+ * Bảng dựng bằng ĐÚNG `dungBangDonHang` của tab [Tổng hợp] — hàng chờ phải
+ * là hàng chờ của con số đang hiện trên màn hình, không phải của một bản
+ * dựng thứ hai.
+ *
+ * Tracking hỏng thì BÁO LỖI, không trả hàng chờ rỗng: "không còn gì phải
+ * duyệt" là một kết luận, còn "chưa hỏi được bảng giá" là một sự cố
+ * (CLAUDE.md — "Nguồn hỏng thì BÁO LỖI"). */
+const layChoDuyet = boc(true, async ({ request, env, rid }) => {
+  const ky = new URL(request.url).searchParams.get("ky") || kyHomNay();
+  if (!laKy(ky)) throw new LoiXacThuc(400, "ky-khong-hop-le");
+  if (laKyTuongLai(ky)) throw new LoiXacThuc(400, "ky-tuong-lai");
+  if (!env.REPORT_ENGINE) throw new LoiXacThuc(503, "thieu-engine");
+  if (!env.REPORT_ENGINE.hangChoDuyet) throw new LoiXacThuc(503, "engine-chua-co-cho-duyet");
+
+  const [kq, giu] = await Promise.all([
+    dungBangDonHang(env, ky, null, rid),
+    docDb(DUONG_GIU_GIA + "/" + ky, env),
+  ]);
+  if (kq.loi_nguon_ma) throw new LoiXacThuc(503, "tracking-hong:" + kq.loi_nguon_ma);
+  if (!giu.ok) throw new LoiXacThuc(503, "khong-doc-duoc-giu-gia:" + chiTietLoi(giu));
+
+  /* Bảng giá lấy lại lần nữa thay vì móc từ `dungBangDonHang`: nó đi qua bộ
+     đệm của `docNguonTracking` nên lượt thứ hai gần như không tốn gì, và
+     `dungBangDonHang` không phải mở thêm một lối trả bảng giá ra ngoài. */
+  let nguon;
+  try {
+    nguon = await docNguonTracking(env);
+  } catch (e) {
+    if (e instanceof LoiTracking) throw new LoiXacThuc(503, "tracking-hong:" + e.ly);
+    throw e;
+  }
+
+  let ra;
+  try {
+    ra = await env.REPORT_ENGINE.hangChoDuyet(kq.bang, nguon, { ky, giu_gia: giu.val || {} });
+  } catch (e) {
+    throw new LoiXacThuc(503, "engine-loi-cho-duyet:" + (e && e.message));
+  }
+  nhatKy({ rid, duong: "/api/cho-duyet", ky, dem: ra.dem });
+  /* CRM hỏng thì nhóm giá nhập thiếu hẳn phần "lệch CRM" — nói ra để màn
+     hình treo băng, không để ai đọc "không có dòng lệch nào" thành "khớp". */
+  return { ...ra, loi_nguon_crm: kq.loi_nguon_crm || null, co_gia_von: !!kq.co_gia_von };
+});
+
+/* POST /api/cho-duyet/giu-gia — "Giữ giá sổ" cho MỘT dòng lệch CRM.
+ *
+ * Ghi lại CẢ HAI con số lúc bấm: dòng chỉ ẩn khỏi hàng chờ khi hai con số
+ * còn y nguyên (`cho-duyet.mjs`). Sổ nhập lại ra giá khác, hay nhân viên sửa
+ * giá bên CRM, là hỏi lại — người đã quyết trên hai con số cũ.
+ *
+ * Không đổi một con số tiền nào: giá sổ vẫn là giá sổ. Đây chỉ là dấu "đã
+ * xem, sổ đúng". Cả hai vai, cùng mức `/api/sua-dong`. */
+const datGiuGia = boc(true, async ({ nguoi, request, env, rid }) => {
+  const than = await docThan(request);
+  const ky = than && than.ky;
+  const khoa = than && typeof than.khoa === "string" ? than.khoa : "";
+  if (!laKy(ky)) throw new LoiXacThuc(400, "thieu-ky");
+  chanKyTuongLai(ky);
+  if (!khoa || khoa.length > 400 || /[.#$[\]/]/.test(khoa))
+    throw new LoiXacThuc(400, "khoa-khong-hop-le");
+  const so = (v) => (v === null ? null : Number(v));
+  const gia_so = so(than.gia_so), gia_crm = so(than.gia_crm);
+  for (const v of [gia_so, gia_crm]) {
+    if (v !== null && (!Number.isFinite(v) || v < 0)) throw new LoiXacThuc(400, "gia-khong-hop-le");
+  }
+  const r = await vaDb(DUONG_GIU_GIA + "/" + ky + "/" + khoa,
+    { gia_so, gia_crm, boi: nguoi.email || nguoi.uid, luc: { ".sv": "timestamp" } }, env);
+  if (!r.ok) throw new LoiXacThuc(503, "khong-ghi-duoc-giu-gia:" + chiTietLoi(r));
+  nhatKy({ rid, uid: nguoi.uid, duong: "/api/cho-duyet/giu-gia", ky, khoa });
+  return { ghi: true, ky, khoa };
+});
+
 const API_ROUTES = new Map([
   ["GET /api/me", layMe],
   ["GET /api/bao-cao/suc-khoe", laySucKhoeCongTy],
@@ -2714,6 +2803,8 @@ const API_ROUTES = new Map([
   ["POST /api/sheet-link", datSheetLink],
   ["POST /api/day-sheet", daySheet],
   ["GET /api/day-sheet/ke-hoach", layKeHoachDaySheet],
+  ["GET /api/cho-duyet", layChoDuyet],
+  ["POST /api/cho-duyet/giu-gia", datGiuGia],
   ["GET /api/co-cau", layCoCau],
   ["GET /api/bao-hanh", layBaoHanh],
   ["POST /api/kich-hoat", datKichHoat],

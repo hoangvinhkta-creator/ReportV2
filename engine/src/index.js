@@ -26,10 +26,11 @@ import {
 import { coCauNganhHang } from "./co-cau.mjs";
 import { mucPhanLoai, apPhanLoaiTay } from "./phan-loai.mjs";
 import { keHoachCrm, doiChieuCrm } from "./doi-chieu-crm.mjs";
+import { hangChoDuyet } from "./cho-duyet.mjs";
 
 /** Số phiên bản nghiệp vụ Engine — Gateway ghi vào nhật ký cùng mỗi kết quả
  *  khi có nghiệp vụ thật; P1 dùng nó chỉ để chứng minh dây đã nối. */
-const PHIEN_BAN = "0.17.0-doi-chieu-crm";
+const PHIEN_BAN = "0.18.0-cho-duyet";
 
 export default class extends WorkerEntrypoint {
   /* Worker nào cũng có fetch(). Của Engine thì luôn 404 — lớp chặn CUỐI,
@@ -49,6 +50,15 @@ export default class extends WorkerEntrypoint {
    *  lên thành "Tracking không có hãng nào" (CLAUDE.md). */
   async mucPhanLoai(nguonTracking) {
     return mucPhanLoai(nguonTracking);
+  }
+
+  /** Hàng chờ duyệt của một kỳ: tên hàng chờ gán mã (kèm gợi ý), tên chờ
+   *  phân loại (kèm gợi ý), dòng giá nhập lệch/thiếu. Xem `cho-duyet.mjs`.
+   *
+   *  ĐẶT LÊN TRƯỚC lượt Gateway gọi nó (bẫy số 4 — ROADMAP.md): Gateway
+   *  hỏi `env.REPORT_ENGINE.hangChoDuyet` có chưa rồi mới gọi. */
+  async hangChoDuyet(bang, nguonTracking, tuyChon) {
+    return hangChoDuyet(bang, nguonTracking, tuyChon);
   }
 
   /** Số phiên bản nghiệp vụ — endpoint /api/me của Gateway gọi hàm này để

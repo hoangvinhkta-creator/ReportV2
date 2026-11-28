@@ -3544,6 +3544,9 @@
      `window.SucKhoe` đã có từ P2(b). */
   window.DonHang = {
     canhLaiBieuDo: function () { baoBieuDo(); },
+    /* Màn Chờ duyệt gọi khi quay về sau khi đã duyệt (28/11/2026): bảng đang
+       mở mang số của TRƯỚC lượt duyệt. Tải lặng lẽ, giữ tab và vị trí cuộn. */
+    taiLai: function () { if (trangThai.ky) taiKy({ imLang: true }); },
   };
 
   /* Màn này GIỜ LÀ TRANG CHỦ (chủ dự án chốt 11/09/2026: bỏ lưới thẻ, đăng

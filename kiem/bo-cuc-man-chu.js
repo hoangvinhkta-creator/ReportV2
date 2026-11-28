@@ -354,10 +354,10 @@ console.log('\n9) Sửa tại chỗ — tự lưu khi rời dòng, không chớp
 
      Đếm bằng con số tuyệt đối chứ không "≥ 3": một lượt sửa tại chỗ mới mà
      quên `imLang` sẽ làm bài này đỏ, và đó đúng là lúc cần biết. */
-  ok('  · và MƯỜI lượt vẽ lại êm (gán mã · 4 lượt KPI của P5 · ngày công của '
-     + 'P6 · 1 lượt dự phòng trong apBangMoi · 2 lượt của dải đẩy Sheet) đều '
-     + 'gọi nó với tuỳ chọn ấy',
-     (JS.match(/taiKy\(\{\s*imLang:\s*true\s*\}\)/g) || []).length, 10);
+  ok('  · và MƯỜI MỘT lượt vẽ lại êm (gán mã · 4 lượt KPI của P5 · ngày công của '
+     + 'P6 · 1 lượt dự phòng trong apBangMoi · 2 lượt của dải đẩy Sheet · 1 lượt '
+     + 'khi quay về từ màn Chờ duyệt) đều gọi nó với tuỳ chọn ấy',
+     (JS.match(/taiKy\(\{\s*imLang:\s*true\s*\}\)/g) || []).length, 11);
 
   /* ── Đường NHANH của sửa/xoá một dòng (chủ dự án chốt 12/09/2026: "hiển
      thị kết quả ngay lập tức thay vì phải đợi") ──
