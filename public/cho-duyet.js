@@ -62,7 +62,7 @@
     const d = duLieu.dem;
     const p = el("p", "tomTatChoDuyet");
     p.textContent = d.tong
-      ? `Còn ${d.tong} mục: ${d.gan_ma} tên chờ gán mã · ${d.phan_loai} tên chờ phân loại · `
+      ? `Còn ${d.tong} mục: ${d.gan_ma} tên chờ gán mã · `
         + `${d.gia_nhap} dòng giá nhập — ảnh hưởng ${dong(d.doanh_so_anh_huong)} doanh số.`
       : "Không còn mục nào chờ duyệt cho tháng này. ✓";
     o.appendChild(p);
@@ -82,7 +82,7 @@
     const i = duLieu[nhom].indexOf(phanTu);
     if (i >= 0) duLieu[nhom].splice(i, 1);
     duLieu.dem[nhom] = duLieu[nhom].length;
-    duLieu.dem.tong = duLieu.gan_ma.length + duLieu.phan_loai.length + duLieu.gia_nhap.length;
+    duLieu.dem.tong = duLieu.gan_ma.length + duLieu.gia_nhap.length;
     if (nhom === "gan_ma") duLieu.dem.gan_ma_chac = duLieu.gan_ma.filter((x) => x.chac).length;
     muc.classList.add("daDuyet");
     setTimeout(() => { muc.remove(); veTomTat(); capNhatNutHet(); }, 350);
@@ -321,14 +321,9 @@
     nutHetMa.addEventListener("click", () => duyetHet(n1.than, (x) => x.chac, (m, x) => duyetMa(m, x, x.goi_y[0].ma)));
     n1.dau.appendChild(nutHetMa);
 
-    const n2 = veNhom(o, "Phân loại hãng / ngành",
-      "Tên hàng không có trên bảng giá (đã chọn \"Không có mã\"). Hãng và ngành chỉ chọn trong danh sách của bảng giá.",
-      duLieu.phan_loai, veMucPhanLoai);
-    nutHetPl = el("button", "nutDuyet chinh");
-    nutHetPl.type = "button";
-    nutHetPl.addEventListener("click", () => duyetHet(n2.than, (x) => x.goi_y.hang && x.goi_y.nganh,
-      (m, x) => duyetPhanLoai(m, x, x.goi_y.hang, x.goi_y.nganh)));
-    n2.dau.appendChild(nutHetPl);
+    /* Nhóm "Phân loại hãng / ngành" bỏ khỏi màn này (chủ dự án 29/11/2026):
+       không đụng doanh số, không gấp. Phân loại vẫn làm ở tab line. */
+    nutHetPl = null;
 
     veNhom(o, "Giá nhập",
       "Lệch với giá nhân viên khai bên CRM, hoặc chưa có giá. \"Lấy giá CRM\" ghi giá ấy làm giá nhập của dòng; \"Giữ giá sổ\" là đã xem, sổ đúng. Ô giá gõ theo NGHÌN đồng (13500 = 13.500.000 đ).",

@@ -220,8 +220,10 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
             gom(ganMa, khoa, d, don, { ly_do: d.ly_do_chua_ma || null });
             continue;
           }
-          if (!d.hang || !d.nganh_hang)
-            gom(phanLoai, khoa, d, don, { hang: d.hang || null, nganh: d.nganh_hang || null });
+          /* Phân loại hãng/ngành KHÔNG còn vào hàng chờ — chủ dự án chốt
+             29/11/2026: không đụng doanh số, không gấp, và bản trước còn hỏi
+             lại mãi một tên đã phân loại tay mà chỉ chọn MỘT trong hai ô (đòi
+             đủ cả hãng lẫn ngành). Việc phân loại vẫn làm được ở tab line. */
           /* Tên đã "Bỏ qua" (không có trên bảng giá) VẪN cần giá nhập — chủ dự
              án chốt 28/11/2026. Bản trước dừng ở đây, nên dòng bỏ qua mà sổ
              mua MISA không có tên trùng để trống lợi nhuận mà không màn nào
@@ -247,6 +249,10 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
         /* Đơn gốc đã bị trả, dòng BTL đã có giá, hay BTL không rõ tiền —
            không còn giá nhập nào để mà đòi ở đây. */
         if (d.btl_thong_bao || d.btl_trang_thai || !d.khoa) continue;
+        /* Giá đã SỬA TAY là người đã quyết — kể cả khi khác giá CRM (chủ dự
+           án 29/11/2026: "CRM nhập sai"). Bản trước vẫn so với CRM nên dòng
+           vừa bấm "Lưu giá này" lại hiện ra sau F5. */
+        if (d.nguon_gia === "sua-tay") continue;
         const c = d.crm && d.crm.gia_nhap;
         const giaSo = tien(d.gia_nhap);
         let muc_ = null;
@@ -304,8 +310,8 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
       gia_nhap: giaNhap.length,
       gia_nhap_lech: giaNhap.filter((x) => x.loai === "lech").length,
       gia_nhap_btl: giaNhap.filter((x) => x.loai === "btl").length,
-      tong: gan_ma.length + phan_loai.length + giaNhap.length,
-      doanh_so_anh_huong: Math.round(tong(gan_ma) + tong(phan_loai) + tong(giaNhap)),
+      tong: gan_ma.length + giaNhap.length,
+      doanh_so_anh_huong: Math.round(tong(gan_ma) + tong(giaNhap)),
     },
   };
 }

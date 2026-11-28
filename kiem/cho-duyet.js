@@ -113,7 +113,8 @@ const GOC = path.resolve(__dirname, '..');
     ok('…kèm gợi ý chắc', kq.gan_ma[0].chac && kq.gan_ma[0].goi_y[0].ma, 'GRX257BG');
     ok('chiết khấu và phụ phí KHÔNG vào hàng chờ',
        JSON.stringify(kq).includes('Chiết khấu') || JSON.stringify(kq).includes('Chi phí vận chuyển'), false);
-    ok('tên "bỏ qua" thiếu hãng → chờ phân loại', kq.phan_loai.map((x) => x.ten).join(','), 'Quạt cũ Senko');
+    /* Chốt 29/11/2026: phân loại hãng/ngành không còn vào hàng chờ. */
+    ok('phân loại hãng/ngành KHÔNG vào hàng chờ', kq.phan_loai.length, 0);
     ok('tên đã phân loại tay đủ hai ô thì KHÔNG chờ', kq.phan_loai.some((x) => /Kangaroo/.test(x.ten)), false);
     const loai = Object.fromEntries(kq.gia_nhap.map((x) => [x.ten, x.loai]));
     ok('lệch CRM → "lech"', loai['Tivi TCL 65C6K'], 'lech');
@@ -130,7 +131,14 @@ const GOC = path.resolve(__dirname, '..');
     coGia.ngay[0].don[0].dong[3].gia_nhap = 350000;
     ok('tên "Bỏ qua" đã có giá (sổ mua) → không hỏi',
        C.hangChoDuyet(coGia, NGUON, {}).gia_nhap.some((x) => /Senko/.test(x.ten)), false);
-    ok('đếm tổng', kq.dem.tong, 1 + 1 + 5);
+    ok('đếm tổng (gán mã + giá nhập)', kq.dem.tong, 1 + 5);
+    /* Chốt 29/11/2026: giá đã SỬA TAY là người đã quyết, kể cả khi lệch CRM —
+       bản trước hỏi lại sau F5. */
+    const suaTay = JSON.parse(JSON.stringify(bang));
+    const dl = suaTay.ngay[0].don[0].dong[5];
+    dl.nguon_gia = 'sua-tay'; dl.da_sua_tay = true;
+    ok('dòng lệch CRM đã sửa tay → không hỏi lại',
+       C.hangChoDuyet(suaTay, NGUON, {}).gia_nhap.some((x) => x.loai === 'lech'), false);
 
     const giu = { [dongLech.khoa]: { gia_so: 9000000, gia_crm: 8500000 } };
     const kq2 = C.hangChoDuyet(JSON.parse(JSON.stringify(bang)), NGUON, { ky: '2026-11', giu_gia: giu });
