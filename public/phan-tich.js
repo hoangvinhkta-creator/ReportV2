@@ -39,7 +39,6 @@
     return kq;
   }
 
-  let ky = "";
   let kyDangXem = null;
 
   /* Ô "Đã kiểm tra" (29/11/2026): gửi khoá dòng + hai con số đang thấy;
@@ -167,6 +166,10 @@
       + (sv ? " · kỳ trước " + nghin(kt.tong.loi_nhuan) + " (" + vs(sv.loi_nhuan_pt) + "), tỉ suất " + pt(sv.ty_suat_truoc_pt) : "")
       + (kb.tong.dong_thieu_ln ? " · " + kb.tong.dong_thieu_ln + " dòng thiếu giá" : ""));
     the(h, "Quy đổi", nghin(kb.tong.quy_doi), sv ? "kỳ trước " + nghin(kt.tong.quy_doi) + " (" + vs(sv.quy_doi_pt) + ")" : "");
+    if (kb.ky_nam_truoc) the(h, "Cùng kỳ năm trước", nghin(kb.ky_nam_truoc.tong.doanh_so),
+      ngayVN(kb.ky_nam_truoc.tu) + " – " + ngayVN(kb.ky_nam_truoc.den) + "/" + kb.ky_nam_truoc.tu.slice(0, 4)
+      + " · doanh số " + vs(kb.so_voi_nam_truoc && kb.so_voi_nam_truoc.doanh_so_pt)
+      + (kb.ky_nam_truoc.thieu_thang && kb.ky_nam_truoc.thieu_thang.length ? " (thiếu tháng " + kb.ky_nam_truoc.thieu_thang.join(", ") + ")" : ""));
     kK.appendChild(h);
     const cotKy = (ten, lay) => [[ten, lay], ["Đơn", (r) => r.so_don, 1], ["Doanh số", (r) => nghin(r.doanh_so), 1],
       ...(kt ? [["Kỳ trước", (r) => nghin(r.doanh_so_truoc), 1], ["±", (r) => vs(r.vs_truoc_pt), 1]] : []),
@@ -177,72 +180,11 @@
       ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Tỉ suất", (r) => pt(r.ty_suat_pt), 1]], kb.theo_ngay);
   }
 
-  /* ---------- LỊCH SỬ BÁO CÁO (30/11/2026) ---------- */
-  let locLoai = "";
-  let khoiLichSu = null;
-  async function veLichSu(o) {
-    const k = khoi(o, "Lịch sử báo cáo", "Bấm một báo cáo để mở lại đúng nhận xét và số liệu lúc làm báo cáo.");
-    khoiLichSu = k;
-    const nut = el("div", "hangNut");
-    for (const [nhan, gt] of [["Tất cả", ""], ["Tuần", "tuan"], ["Định kỳ", "dinh-ky"], ["Tháng", "thang"]]) {
-      const n = el("button", "nutNho" + (locLoai === gt ? " dangChon" : ""), nhan);
-      n.type = "button";
-      n.addEventListener("click", () => { locLoai = gt; taiLai(); });
-      nut.appendChild(n);
-    }
-    k.appendChild(nut);
-    try {
-      const r = await goi("/api/phan-tich/lich-su" + (locLoai ? "?loai=" + locLoai : ""));
-      const ds = r.bao_cao || [];
-      const lk = (x) => {
-        const a = el("button", "nutLink", (TEN_LOAI[x.loai] || "Báo cáo") + (x.tu ? " " + ngayVN(x.tu) + " – " + ngayVN(x.den) : ""));
-        a.type = "button";
-        a.addEventListener("click", () => moBaoCaoCu(x.ky, x.khoa));
-        return a;
-      };
-      bang(k, [["Làm ngày", (x) => ngayVN(x.ngay) + "/" + x.ngay.slice(0, 4)], ["Báo cáo", lk],
-        ["Doanh số kỳ", (x) => nghin(x.doanh_so), 1], ["Lợi nhuận kỳ", (x) => nghin(x.loi_nhuan), 1],
-        ["Viết bởi", (x) => (x.may || "").replace("claude-api-ant", "Opus 5.5 (API)").replace("claude-api", "Opus 5.5 (API)").replace("claude-code", "Claude Code")]], ds);
-    } catch (e) {
-      k.appendChild(el("p", "canhBao", "Không tải được lịch sử: " + e.message));
-    }
-  }
-
-  async function moBaoCaoCu(kyCu, khoa) {
-    const o = $("noiDungPhanTich");
-    o.innerHTML = '<p class="dangTai">Đang mở báo cáo…</p>';
-    try {
-      const b = await goi("/api/phan-tich/bao-cao?ky=" + encodeURIComponent(kyCu) + "&khoa=" + encodeURIComponent(khoa));
-      o.innerHTML = "";
-      const quay = el("button", "nutNho", "← Về báo cáo hiện tại");
-      quay.type = "button";
-      quay.addEventListener("click", taiLai);
-      o.appendChild(quay);
-      $("tieuDePhanTich").textContent = (TEN_LOAI[b.loai] || "Báo cáo") + (b.tu ? " " + ngayVN(b.tu) + " – " + ngayVN(b.den) : "")
-        + " · làm ngày " + ngayVN(khoa.slice(0, 10));
-      veNhanXet(o, { ...b, ngay: khoa.slice(0, 10) });
-      const sl = b.so_lieu;
-      if (sl && sl.ky_bao_cao) veKyBaoCao(o, sl.ky_bao_cao);
-      if (sl && sl.tong) {
-        const t = sl.tong, kT = khoi(o, "Lũy kế tháng lúc làm báo cáo (nghìn đ)");
-        const h = el("div", "hangThe");
-        the(h, "Doanh số", nghin(t.doanh_so), (t.so_don || 0) + " đơn");
-        the(h, "Lợi nhuận", nghin(t.loi_nhuan), "tỉ suất " + pt(t.ty_suat_pt));
-        the(h, "Quy đổi / KPI", nghin(t.quy_doi) + " / " + nghin(t.kpi), "đạt " + pt(t.dat_pt) + " · dự phóng " + pt(t.du_phong_dat_pt));
-        kT.appendChild(h);
-      }
-      if (!sl) o.appendChild(el("p", "viDu", "Báo cáo này làm trước khi có tính năng lưu số liệu — chỉ còn lời nhận xét."));
-    } catch (e) {
-      o.innerHTML = "";
-      $("loiPhanTich").textContent = "Không mở được báo cáo: " + e.message;
-    }
-  }
-
   function veTatCa(d) {
     const o = $("noiDungPhanTich");
     o.innerHTML = "";
     kyDangXem = d.ky;
-    $("tieuDePhanTich").textContent = "Phân tích doanh số " + (d.ky ? d.ky.slice(5) + "/" + d.ky.slice(0, 4) : "");
+    $("tieuDePhanTich").textContent = d.tieu_de || ("Số liệu hiện tại " + (d.ky ? d.ky.slice(5) + "/" + d.ky.slice(0, 4) : ""));
 
     const cd = d.cho_duyet;
     if (cd && cd.tong > 0) {
@@ -259,12 +201,12 @@
       if (loi) o.appendChild(el("p", "canhBao", "Lưu ý: " + cau + " (" + loi + ")."));
     }
 
-    const nhay = el("button", "nutNho", "📚 Lịch sử báo cáo ↓");
-    nhay.type = "button";
-    nhay.addEventListener("click", () => { if (khoiLichSu) khoiLichSu.scrollIntoView({ behavior: "smooth" }); });
-    o.appendChild(nhay);
+    const xuat = el("button", "nutNho", "⬇ Xuất Excel");
+    xuat.type = "button";
+    xuat.addEventListener("click", () => xuatExcel(d));
+    o.appendChild(xuat);
     if (d.nhan_xet && d.nhan_xet.noi_dung) veNhanXet(o, d.nhan_xet);
-    else o.appendChild(el("p", "viDu", "Chưa có lời nhận xét của Claude Code cho tháng này — lượt 10h00 trên máy Mac sẽ viết."));
+    else if (!d.la_ban_chup) o.appendChild(el("p", "viDu", "Số liệu tính ngay lúc mở — chưa có lời nhận xét. Lời nhận xét có ở các báo cáo trong danh sách bên trái."));
 
     /* Kỳ báo cáo (CN: tuần; T3/T5: từ lần báo cáo trước; mùng 3: tháng) */
     if (d.ky_bao_cao) veKyBaoCao(o, d.ky_bao_cao);
@@ -364,12 +306,112 @@
     if (d.chua_co_gia && d.chua_co_gia.so_dong) {
       o.appendChild(el("p", "viDu", "Còn " + d.chua_co_gia.so_dong + " dòng chưa có giá nhập — lợi nhuận của chúng chưa tính vào các con số trên."));
     }
-    veLichSu(o);
+
   }
 
-  async function taiLai() {
+  /* ---------- DANH SÁCH BÁO CÁO + CỘT TRÁI (30/11/2026) ----------
+   * Chủ dự án: vào Phân tích thì thấy DANH SÁCH báo cáo trước; mở một báo
+   * cáo thì danh sách nằm ở cột trái để bấm qua lại, không phải kéo xuống. */
+  let dsBaoCao = [];
+  let locLoai = "";
+  let dangXem = null;          // { ky, khoa } | { song: true }
+
+  async function taiDanhSach() {
+    const r = await goi("/api/phan-tich/lich-su");
+    dsBaoCao = r.bao_cao || [];
+  }
+  const tenBc = (x) => (TEN_LOAI[x.loai] || "Báo cáo") + (x.tu ? " " + ngayVN(x.tu) + " – " + ngayVN(x.den) : "");
+  const locDs = () => dsBaoCao.filter((x) => !locLoai || x.loai === locLoai);
+
+  function nutLoc(cha, sauKhiDoi) {
+    const nut = el("div", "hangNut");
+    for (const [nhan, gt] of [["Tất cả", ""], ["Tuần", "tuan"], ["Định kỳ", "dinh-ky"], ["Tháng", "thang"]]) {
+      const n = el("button", "nutNho" + (locLoai === gt ? " dangChon" : ""), nhan);
+      n.type = "button";
+      n.addEventListener("click", () => { locLoai = gt; sauKhiDoi(); });
+      nut.appendChild(n);
+    }
+    cha.appendChild(nut);
+  }
+
+  /** Màn đầu: danh sách báo cáo, cột trái ẩn. */
+  function veManDanhSach() {
+    dangXem = null;
+    $("dsPhanTich").hidden = true;
+    $("nutKyPhanTich").innerHTML = "";
+    $("tieuDePhanTich").textContent = "Báo cáo phân tích";
+    const o = $("noiDungPhanTich");
+    o.innerHTML = "";
+    const k = khoi(o, "Danh sách báo cáo", "Báo cáo tuần (Chủ nhật), định kỳ (thứ Ba, thứ Năm), tháng (mùng 3). Bấm để mở.");
+    nutLoc(k, veManDanhSach);
+    const song = el("button", "nutNho", "⚡ Xem số liệu hiện tại (tính ngay, chưa có nhận xét)");
+    song.type = "button";
+    song.addEventListener("click", () => moSong(""));
+    k.appendChild(song);
+    const lk = (x) => {
+      const a = el("button", "nutLink", tenBc(x));
+      a.type = "button";
+      a.addEventListener("click", () => moBaoCao(x));
+      return a;
+    };
+    bang(k, [["Làm ngày", (x) => ngayVN(x.ngay) + "/" + x.ngay.slice(0, 4)], ["Báo cáo", lk],
+      ["Doanh số kỳ", (x) => nghin(x.doanh_so), 1], ["Lợi nhuận kỳ", (x) => nghin(x.loi_nhuan), 1]], locDs());
+  }
+
+  /** Cột trái khi đang xem một báo cáo. */
+  function veCotTrai() {
+    const a = $("dsPhanTich");
+    a.hidden = false;
+    a.innerHTML = "";
+    const ve = el("button", "nutNho", "☰ Danh sách");
+    ve.type = "button";
+    ve.addEventListener("click", veManDanhSach);
+    a.appendChild(ve);
+    nutLoc(a, veCotTrai);
+    const song = el("button", "mucBc" + (dangXem && dangXem.song ? " dangXem" : ""), "⚡ Số liệu hiện tại");
+    song.type = "button";
+    song.addEventListener("click", () => moSong(""));
+    a.appendChild(song);
+    let thang = "";
+    for (const x of locDs()) {
+      if (x.ky !== thang) { thang = x.ky; a.appendChild(el("div", "nhomBc", "Tháng " + x.ky.slice(5) + "/" + x.ky.slice(0, 4))); }
+      const n = el("button", "mucBc" + (dangXem && dangXem.khoa === x.khoa && dangXem.ky === x.ky ? " dangXem" : ""));
+      n.type = "button";
+      n.appendChild(el("span", null, tenBc(x)));
+      n.appendChild(el("span", "viDu", "làm " + ngayVN(x.ngay)));
+      n.addEventListener("click", () => moBaoCao(x));
+      a.appendChild(n);
+    }
+  }
+
+  async function moBaoCao(x) {
+    dangXem = { ky: x.ky, khoa: x.khoa };
+    veCotTrai();
+    $("nutKyPhanTich").innerHTML = "";
     $("loiPhanTich").textContent = "";
-    $("noiDungPhanTich").innerHTML = '<p class="dangTai">Đang dựng báo cáo… (mươi giây)</p>';
+    const o = $("noiDungPhanTich");
+    o.innerHTML = '<p class="dangTai">Đang mở báo cáo…</p>';
+    try {
+      const b = await goi("/api/phan-tich/bao-cao?ky=" + encodeURIComponent(x.ky) + "&khoa=" + encodeURIComponent(x.khoa));
+      const sl = b.so_lieu || {};
+      veTatCa({ ...sl, ky: sl.ky || x.ky, la_ban_chup: true,
+        tieu_de: tenBc({ ...x, loai: b.loai || x.loai, tu: b.tu || x.tu, den: b.den || x.den }) + " · làm ngày " + ngayVN(x.khoa.slice(0, 10)),
+        nhan_xet: { noi_dung: b.noi_dung, may: b.may, luc: b.luc, ngay: x.khoa.slice(0, 10) } });
+      if (!sl.theo_nganh) o.appendChild(el("p", "viDu", "Báo cáo này làm trước khi lưu trọn số liệu — chỉ còn nhận xét và số chính."));
+    } catch (e) {
+      o.innerHTML = "";
+      $("loiPhanTich").textContent = "Không mở được báo cáo: " + e.message;
+    }
+  }
+
+  let ky = "";
+  async function moSong(kyMoi) {
+    ky = kyMoi;
+    dangXem = { song: true };
+    veCotTrai();
+    veNutKy();
+    $("loiPhanTich").textContent = "";
+    $("noiDungPhanTich").innerHTML = '<p class="dangTai">Đang tính số liệu… (mươi giây)</p>';
     try {
       veTatCa(await goi("/api/phan-tich" + (ky ? "?ky=" + encodeURIComponent(ky) : "")));
     } catch (e) {
@@ -387,21 +429,75 @@
   function veNutKy() {
     const o = $("nutKyPhanTich");
     o.innerHTML = "";
-    for (const [nhan, gt] of [["Mặc định", ""], ["Tháng này", kyLui(0)], ["Tháng trước", kyLui(1)]]) {
+    for (const [nhan, gt] of [["Tháng của hôm qua", ""], ["Tháng này", kyLui(0)], ["Tháng trước", kyLui(1)]]) {
       const n = el("button", "nutNho" + (ky === gt ? " dangChon" : ""), nhan);
       n.type = "button";
-      n.title = gt ? "" : "Ngày mùng 1 xem tháng trước, ngày khác xem tháng này";
-      n.addEventListener("click", () => { ky = gt; veNutKy(); taiLai(); });
+      n.addEventListener("click", () => moSong(gt));
       o.appendChild(n);
     }
   }
 
-  function moMan() {
+  /* ---------- XUẤT EXCEL (30/11/2026) ----------
+   * Chỉ chép những con số báo cáo đang hiện thành các sheet — không tính gì
+   * thêm (LUẬT SỐ 1). Tiền để ở đơn vị ĐỒNG, ô số thật để cộng/lọc trong Excel. */
+  function xuatExcel(d) {
+    const s = [];
+    const sheet = (ten, cot, dong, rong) => s.push({ ten_sheet: ten, cot, dong, rong_cot: rong || cot.map(() => 16) });
+    const sv = (v) => (v === null || v === undefined ? "" : v);
+    if (d.nhan_xet && d.nhan_xet.noi_dung)
+      sheet("Nhận xét", ["Nhận xét"], String(d.nhan_xet.noi_dung).split(/\r?\n/).map((x) => [x.replace(/\*\*/g, "")]), [140]);
+    const kb = d.ky_bao_cao;
+    if (kb) {
+      const kt = kb.ky_truoc, kn = kb.ky_nam_truoc, so = kb.so_voi_truoc || {}, sn = kb.so_voi_nam_truoc || {};
+      sheet("Kỳ báo cáo", ["Chỉ tiêu", "Kỳ này " + kb.tu + " → " + kb.den, "Kỳ trước", "± kỳ trước (%)", "Cùng kỳ năm trước", "± năm trước (%)"], [
+        ["Doanh số", sv(kb.tong.doanh_so), sv(kt && kt.tong.doanh_so), sv(so.doanh_so_pt), sv(kn && kn.tong.doanh_so), sv(sn.doanh_so_pt)],
+        ["Lợi nhuận", sv(kb.tong.loi_nhuan), sv(kt && kt.tong.loi_nhuan), sv(so.loi_nhuan_pt), "", ""],
+        ["Tỉ suất (%)", sv(kb.tong.ty_suat_pt), sv(so.ty_suat_truoc_pt), "", "", ""],
+        ["Quy đổi", sv(kb.tong.quy_doi), sv(kt && kt.tong.quy_doi), sv(so.quy_doi_pt), "", ""],
+        ["Số đơn", sv(kb.tong.so_don), sv(kt && kt.tong.so_don), sv(so.so_don_pt), sv(kn && kn.tong.so_don), sv(sn.so_don_pt)],
+      ], [22, 22, 16, 14, 18, 14]);
+      const cotKy = ["Đơn", "Doanh số", "Kỳ trước", "± (%)", "Lợi nhuận", "Tỉ suất (%)", "Quy đổi"];
+      const hangKy = (r) => [sv(r.so_don), sv(r.doanh_so), sv(r.doanh_so_truoc), sv(r.vs_truoc_pt), sv(r.loi_nhuan), sv(r.ty_suat_pt), sv(r.quy_doi)];
+      sheet("Kỳ - Line", ["Line", ...cotKy], (kb.theo_line || []).map((r) => [r.line, ...hangKy(r)]));
+      sheet("Kỳ - Nhân viên", ["Nhân viên", ...cotKy], (kb.theo_nhan_vien || []).map((r) => [r.nhan_vien, ...hangKy(r)]));
+      if (kb.nhan_vien_nganh) sheet("Kỳ - NV x Ngành", ["Nhân viên", "Ngành", "SL", "Doanh số", "Lợi nhuận", "Tỉ suất (%)"],
+        kb.nhan_vien_nganh.map((r) => [r.nhan_vien, r.nganh, sv(r.so_luong), sv(r.doanh_so), sv(r.loi_nhuan), sv(r.ty_suat_pt)]));
+    }
+    const t = d.tong || {};
+    sheet("Lũy kế tháng", ["Line", "Doanh số", "Lợi nhuận", "Tỉ suất (%)", "Hệ số (%)", "Quy đổi", "KPI", "Đạt (%)", "Dự phóng (%)", "Vs cùng kỳ T.trước (%)"],
+      [...(d.theo_line || []).map((r) => [r.line, sv(r.doanh_so), sv(r.loi_nhuan), sv(r.ty_suat_pt), sv(r.he_so_pt), sv(r.quy_doi), sv(r.kpi), sv(r.dat_pt), sv(r.du_phong_dat_pt), sv(r.vs_thang_truoc_mtd_pt)]),
+       ["TỔNG", sv(t.doanh_so), sv(t.loi_nhuan), sv(t.ty_suat_pt), "", sv(t.quy_doi), sv(t.kpi), sv(t.dat_pt), sv(t.du_phong_dat_pt), sv(t.vs_thang_truoc_mtd_pt)]]);
+    const co = d.co || {};
+    const cotDong = ["Ngày", "Số CT", "Line", "Nhân viên", "Hàng", "Mã", "SL", "Giá bán", "Giá nhập", "Lợi nhuận"];
+    const hangDong = (r) => [r.ngay, r.so_ct, sv(r.line), sv(r.nhan_vien), r.ten, sv(r.ma), sv(r.sl), sv(r.gia_ban), sv(r.gia_nhap), sv(r.loi_nhuan)];
+    sheet("Dòng âm", [...cotDong, "Loại"], (co.dong_am || []).map((r) => [...hangDong(r), LOAI[r.loai] || r.loai]));
+    sheet("Tỉ suất cao", [...cotDong, "Tỉ suất (%)", "Ngưỡng (%)", "Lãi vượt"], (co.ty_suat_cao || []).map((r) => [...hangDong(r), sv(r.ty_suat_pt), sv(r.nguong_pt), sv(r.lai_vuot)]));
+    const cotGop = ["SL", "Doanh số", "Lợi nhuận", "Tỉ suất (%)"];
+    const hangGop = (r) => [sv(r.so_luong), sv(r.doanh_so), sv(r.loi_nhuan), sv(r.ty_suat_pt)];
+    sheet("Nhân viên (tháng)", ["Nhân viên", "Line", "Đơn", "Doanh số", "Lợi nhuận", "Tỉ suất (%)", "Quy đổi"],
+      (d.theo_nhan_vien || []).map((r) => [r.nhan_vien, sv(r.line), sv(r.so_don), sv(r.doanh_so), sv(r.loi_nhuan), sv(r.ty_suat_pt), sv(r.quy_doi)]));
+    sheet("Ngành", ["Ngành", ...cotGop], (d.theo_nganh || []).map((r) => [r.nganh, ...hangGop(r)]));
+    sheet("Hãng", ["Hãng", ...cotGop], (d.theo_hang || []).map((r) => [r.hang, ...hangGop(r)]));
+    sheet("Mặt hàng", ["Mặt hàng", "Mã", ...cotGop, "Giá bán BQ", "Giá nhập BQ"],
+      (d.mat_hang_top || []).map((r) => [r.ten, sv(r.ma), ...hangGop(r), sv(r.gia_ban_tb), sv(r.gia_nhap_tb)]));
+    sheet("Theo ngày", ["Ngày", "Đơn", "Doanh số", "Lợi nhuận"], (d.theo_ngay || []).map((r) => [r.ngay, sv(r.so_don), sv(r.doanh_so), sv(r.loi_nhuan)]));
+    const ten = (d.tieu_de || ("Số liệu " + (d.ky || ""))).replace(/[\/–·]/g, "-").replace(/[^\p{L}\p{N} ._-]/gu, "").replace(/\s+/g, " ").trim();
+    window.GhiXlsx.taiVeNhieu(s, ten + ".xlsx");
+  }
+
+  async function moMan() {
     for (const id of ["manChu", "manTaiLen", "manChoDuyet"]) { const m = $(id); if (m) m.hidden = true; }
     $("manPhanTich").hidden = false;
     if (location.hash !== "#phan-tich") history.replaceState(null, "", "#phan-tich");
-    veNutKy();
-    taiLai();
+    $("loiPhanTich").textContent = "";
+    $("noiDungPhanTich").innerHTML = '<p class="dangTai">Đang tải danh sách báo cáo…</p>';
+    try {
+      await taiDanhSach();
+      veManDanhSach();
+    } catch (e) {
+      $("noiDungPhanTich").innerHTML = "";
+      $("loiPhanTich").textContent = "Không tải được danh sách báo cáo: " + e.message;
+    }
   }
 
   function dongMan() {
