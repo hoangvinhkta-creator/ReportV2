@@ -21,6 +21,29 @@
  *     TRỐNG và dòng vào màn Chờ duyệt — không đoán giá nhập của một đơn không
  *     ai biết bán ngày nào.
  *
+ * ── PHIẾU THU HỒI ĐƠN SÀN — chủ dự án chốt 30/11/2026 ──
+ *
+ * Đơn Shopee khách muốn trả: công ty tới nhà thu máy về, hoàn tiền khách, sàn
+ * vẫn trả tiền đơn gốc về sau (trừ phí). Kế toán KHÔNG lập phiếu trả hàng (hai
+ * con số tiền không bao giờ khớp), mà lập một phiếu bán 0đ, tên hàng ghi số
+ * đơn gốc: "Tới thu hồi BH79011 máy sấy EDH803J5WC-R". Để nguyên thì report
+ * đọc nó là TẶNG một chiếc máy (lỗ trọn giá vốn), còn đơn gốc vẫn tính doanh
+ * số cho nhân viên dù thực tế không bán được.
+ *
+ * Luật: phiếu thu hồi xử như một dòng trả hàng của ĐÚNG đơn ghi trong tên —
+ * một luồng với BTL. Ở ngày thu hồi, dòng thu hồi mang SL, doanh số và lợi
+ * nhuận ĐỐI ÚNG của dòng gốc (chép từ dòng gốc đã tính xong, kể cả giá sửa
+ * tay — `phanChieuThuHoi`), tính vào người bán gốc. Chủ dự án đòi "tổng đơn
+ * gốc và phiếu thu hồi = 0" — chép số chứ không tra giá lần hai, nên hai nửa
+ * triệt tiêu đúng tới đồng. Đơn gốc giữ nguyên ở ngày bán.
+ *
+ * Nhận dạng: một token "BH" + ≥4 chữ số đứng riêng trong tên hàng, trỏ tới
+ * MỘT chứng từ khác có mặt trong kỳ. Dòng gốc trong chứng từ ấy: chứng từ có
+ * một mặt hàng thì là nó; nhiều mặt hàng thì phải chung đúng MỘT mã model
+ * (token có chữ số, so sau khi bỏ dấu gạch) với tên phiếu thu hồi. Không tìm
+ * được — chứng từ ở tháng khác, hay không rõ dòng nào — thì dòng thu hồi về
+ * 0 (không phải quà tặng) và gắn cờ cho người xem; KHÔNG đoán.
+ *
  * Phần dưới đây là luật 12/09/2026, GIỮ LẠI để hiểu vì sao có cờ `vai`, cặp
  * ghép và hai trạng thái — nhưng "cả hai dòng về 0" KHÔNG còn chạy nữa.
  *
@@ -124,6 +147,26 @@ export function tienTraLai(d) {
   return null;
 }
 
+/** Số chứng từ gốc ghi trong tên hàng của phiếu thu hồi, hoặc null.
+ *  Token phải ĐỨNG RIÊNG (biên từ), cùng kỷ luật với bộ khớp mã. */
+export function soCtThuHoi(ten_hang) {
+  const m = String(ten_hang == null ? "" : ten_hang).match(/(?:^|[^A-Za-z0-9])(BH\d{4,})(?![A-Za-z0-9])/i);
+  return m ? m[1].toUpperCase() : null;
+}
+
+const laThuHoiChu = (t) => /thu\s*h[ồô]i/i.test(String(t || "").normalize("NFC"));
+
+/** Mã model trong tên: token có chữ số, ≥4 ký tự, bỏ dấu gạch/chấm để
+ *  "EDH803J5WC-R" và "EDH803J5WCR" là MỘT. So TRỌN token, không chuỗi con. */
+function maModel(ten, boQua) {
+  const ra = new Set();
+  for (const t of String(ten || "").toUpperCase().split(/[\s,;/()+]+/)) {
+    const g = t.replace(/[^A-Z0-9]/g, "");
+    if (g.length >= 4 && /\d/.test(g) && g !== boQua) ra.add(g);
+  }
+  return ra;
+}
+
 /** Ghép mỗi dòng BTL của một kỳ với đơn đã bán trước đó, nếu có.
  *
  *  Điều kiện ghép — cả BA phải đúng, không có "gần đúng":
@@ -215,8 +258,41 @@ export function ghepBTL(dongCuaKy, khachCuaKy) {
     }
   }
 
+  /* ── PHIẾU THU HỒI (30/11/2026) — xem đầu file. ── */
+  const theoCt = new Map();
+  for (const x of ban) {
+    if (soCtThuHoi(x.d.ten_hang)) continue;   // một phiếu thu hồi không là đơn gốc
+    const ct = String(x.d.so_ct || "").toUpperCase();
+    if (!theoCt.has(ct)) theoCt.set(ct, []);
+    theoCt.get(ct).push(x);
+  }
+  let thu_hoi = 0, thu_hoi_khop = 0;
+  for (const x of ban.slice().sort(xepDong)) {
+    const ref = soCtThuHoi(x.d.ten_hang);
+    if (!ref || ref === String(x.d.so_ct || "").toUpperCase()) continue;
+    const ds = (theoCt.get(ref) || []).filter((c) => !daDung.has(c.khoa) && c.d.ngay <= x.d.ngay
+      && (Number(c.d.so_luong) || 0) > 0);
+    if (!ds.length && !laThuHoiChu(x.d.ten_hang)) continue;   // không có chữ "thu hồi", không có đơn: không phải phiếu thu hồi
+    thu_hoi++;
+    let goc = null, trang = "khong-thay-goc";
+    if (ds.length === 1) goc = ds[0];
+    else if (ds.length > 1) {
+      const ma = maModel(x.d.ten_hang, ref);
+      const trung = ds.filter((c) => [...maModel(c.d.ten_hang, null)].some((t) => ma.has(t)));
+      if (trung.length === 1) goc = trung[0];
+      else trang = "chua-ro-dong";
+    }
+    if (!goc) { theo_khoa[x.khoa] = { vai: "thu-hoi", trang_thai: trang, doi_ct: ref }; continue; }
+    daDung.add(goc.khoa);
+    thu_hoi_khop++;
+    const slGoc = Number(goc.d.so_luong) || 0, slThu = Math.abs(Number(x.d.so_luong) || 0);
+    theo_khoa[x.khoa] = { vai: "thu-hoi", trang_thai: "khop", doi_khoa: goc.khoa, doi_ct: goc.d.so_ct,
+      doi_ngay: goc.d.ngay, ti_le: slThu > 0 && slThu < slGoc ? slThu / slGoc : 1 };
+    theo_khoa[goc.khoa] = { vai: "goc", trang_thai: "thu-hoi", doi_khoa: x.khoa, doi_ct: x.d.so_ct, doi_ngay: x.d.ngay };
+  }
+
   return { theo_khoa,
-    tom_tat: { so_dong_btl: btl.length, khop, khong_khop, khong_ro_tien } };
+    tom_tat: { so_dong_btl: btl.length, khop, khong_khop, khong_ro_tien, thu_hoi, thu_hoi_khop } };
 }
 
 /** Dòng BTL ghép được đơn gốc của NGƯỜI KHÁC → tính cho người bán gốc.
@@ -235,7 +311,7 @@ export function ganNguoiBanGocBTL(dongCuaKy, ghep) {
   let ra = null;
   for (const khoa of Object.keys(theo)) {
     const g = theo[khoa];
-    if (!g || g.vai !== "btl" || g.trang_thai !== "khop" || !g.doi_khoa) continue;
+    if (!g || (g.vai !== "btl" && g.vai !== "thu-hoi") || g.trang_thai !== "khop" || !g.doi_khoa) continue;
     const d = dong[khoa], goc = dong[g.doi_khoa];
     if (!laObj(d) || !laObj(goc) || d.nhan_vien === goc.nhan_vien) continue;
     if (!ra) ra = { ...dong };
@@ -262,10 +338,22 @@ export function apDungBTL(bang, ghep) {
         const g = d.khoa ? theo[d.khoa] : null;
         if (!g) continue;
         tren_bang++;
-        d.la_btl = g.vai === "btl";
+        d.la_btl = g.vai === "btl" || g.vai === "thu-hoi";
         d.btl_trang_thai = g.trang_thai;
         d.btl_doi_ct = g.doi_ct ?? null;
         d.btl_doi_ngay = g.doi_ngay ?? null;
+
+        if (g.vai === "thu-hoi") {
+          /* Số thật chép từ dòng gốc ở `phanChieuThuHoi` (lớp cuối, sau sửa
+             tay). Tới lúc đó dòng đứng ở 0: không phải quà tặng, không ai tra
+             giá cho nó (`dienGiaNhap`, `dienGiaMua` bỏ qua `la_thu_hoi`). */
+          d.la_thu_hoi = true;
+          d.thu_hoi_goc_khoa = g.doi_khoa ?? null;
+          d.thu_hoi_ti_le = g.ti_le ?? 1;
+          d.so_luong = 0; d.gia_ban = 0; d.tong_ban = 0; d.gia_nhap = 0;
+          d.loi_nhuan = 0;
+          continue;
+        }
 
         /* ĐƠN GỐC (luật 28/11/2026): giữ nguyên mọi con số ở ngày bán. */
         if (!d.la_btl) continue;
@@ -304,5 +392,35 @@ export function apDungBTL(bang, ghep) {
   }
 
   bang.tom_tat_btl = { ...(laObj(ghep) && laObj(ghep.tom_tat) ? ghep.tom_tat : {}), tren_bang };
+  return bang;
+}
+
+/** Chép số ĐỐI ÚNG của dòng gốc sang dòng thu hồi — chạy ở lớp CUỐI (trong
+ *  `apDungSuaTay`, ngay trước khi cộng lại tổng), để mọi lớp đã chạm dòng gốc
+ *  (giá vốn, giá mua MISA, sửa tay) đều đã xong: hai nửa triệt tiêu tới đồng.
+ *
+ *  Dòng gốc không có trên bảng (đã xoá tay) → dòng thu hồi giữ 0: không có gì
+ *  để trừ. Hãng/ngành/mã chép theo để quy đổi dùng ĐÚNG hệ số của dòng gốc
+ *  (gia dụng 8% khác 2%) — khác hệ số là hai nửa quy đổi không còn bù nhau. */
+export function phanChieuThuHoi(bang) {
+  const theoKhoa = new Map();
+  for (const ng of bang.ngay) for (const don of ng.don) for (const d of don.dong) if (d.khoa) theoKhoa.set(d.khoa, d);
+  for (const ng of bang.ngay) for (const don of ng.don) for (const d of don.dong) {
+    if (!d.la_thu_hoi || d.btl_trang_thai !== "khop") continue;
+    const g = theoKhoa.get(d.thu_hoi_goc_khoa);
+    if (!g) continue;
+    const tl = Number(d.thu_hoi_ti_le) || 1;
+    d.so_luong = lamTron(-(Number(g.so_luong) || 0) * tl);
+    d.gia_ban = g.gia_ban;
+    d.tong_ban = lamTron(-(Number(g.tong_ban) || 0) * tl);
+    d.gia_nhap = g.gia_nhap ?? null;
+    d.nguon_gia = g.nguon_gia ?? null;
+    d.ly_do_chua_gia = g.ly_do_chua_gia ?? null;
+    d.ma_bang_gia = g.ma_bang_gia ?? null;
+    d.ma_hien = g.ma_hien ?? null;
+    if (g.hang) d.hang = g.hang;
+    if (g.nganh_hang) d.nganh_hang = g.nganh_hang;
+    d.btl_ngay_goc = d.btl_doi_ngay;
+  }
   return bang;
 }

@@ -191,7 +191,9 @@ Phát 7,5%, line khác 5,5%). Luật ở `engine/src/phan-tich.mjs`; lời nhậ
 của Claude Code chỉ đọc JSON của báo cáo, không tự tính con số nào.
 Sửa 29/11/2026: Shopee chỉ gắn cờ khi tỉ suất VƯỢT 20%; hàng trả lại không
 vào danh sách âm (bù trừ đơn gốc); dòng người tích "Đã xem" ẩn tới khi giá
-nhập hoặc doanh số của dòng đổi. Lịch báo cáo: sáng Chủ nhật (7 ngày tới hôm
+nhập hoặc doanh số của dòng đổi. Phiếu "thu hồi" đơn sàn (chốt 30/11/2026): tên hàng
+ghi số đơn gốc (`Tới thu hồi BH79011 …`) → xử như dòng trả hàng của đúng đơn
+ấy, chép số đối ứng để gốc + thu hồi = 0, tính vào người bán gốc (`btl.mjs`). Lịch báo cáo: sáng Chủ nhật (7 ngày tới hôm
 qua) và sáng thứ Ba, thứ Năm (từ ngày báo cáo gần nhất tới hôm qua).
 
 Nguồn hỏng thì BÁO LỖI, không bao giờ trả rỗng. Một sự cố mạng không được

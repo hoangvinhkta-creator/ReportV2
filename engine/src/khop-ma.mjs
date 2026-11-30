@@ -701,6 +701,9 @@ export function dienGiaNhap(bang, minNgay) {
            này KHÔNG được đếm vào "thiếu giá". Đếm nó là để một lượt trả hàng
            xoá mất lợi nhuận của CẢ ĐƠN chỉ vì một dòng đã về 0. */
         if (d.btl_thong_bao) { d.loi_nhuan = 0; continue; }
+        /* Phiếu thu hồi (`btl.mjs`, 30/11/2026): số chép từ dòng gốc ở lớp
+           cuối — không tra giá, không đếm "thiếu giá". */
+        if (d.la_thu_hoi) continue;
 
         /* BÁN TRẢ LẠI không tìm được đơn gốc, hoặc không rõ tiền (luật
            28/11/2026 — `btl.mjs`): KHÔNG tra giá của ngày trả. Giá ngày trả

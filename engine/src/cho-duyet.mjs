@@ -212,6 +212,9 @@ export function hangChoDuyet(bang, nguon, tuyChon) {
         /* Chiết khấu là phép trừ của cả đơn, phụ phí cố định là tiền công:
            không cái nào là mặt hàng để gán mã, phân loại hay đòi giá nhập. */
         if (d.la_chiet_khau || d.la_phu_phi_co_dinh) continue;
+        /* Phiếu thu hồi (`btl.mjs`, 30/11/2026): số chép từ dòng gốc, không gán
+           mã, không hỏi giá. Chưa khớp đơn gốc thì báo cáo phân tích nói ra. */
+        if (d.la_thu_hoi) continue;
 
         if (!d.ma_bang_gia) {
           const khoa = d.khoa_ten || khoaTenHang(d.ma_san_pham);

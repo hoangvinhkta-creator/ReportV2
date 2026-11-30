@@ -293,7 +293,7 @@ export function dienGiaMua(bang, chiMuc) {
       for (const d of don.dong) {
         if (d.la_chiet_khau || d.la_phu_phi_co_dinh) continue;
         if (d.gia_nhap !== null && d.gia_nhap !== undefined) continue;
-        if (d.btl_can_gia_goc || d.btl_chua_ro_tien) continue;
+        if (d.btl_can_gia_goc || d.btl_chua_ro_tien || d.la_thu_hoi) continue;
         const r = timGiaMua(chiMuc, { khoaTen: d.khoa_ten || khoaTenHang(d.ma_san_pham), ma: d.ma_bang_gia },
           d.btl_ngay_goc || ng.ngay);
         if (!r) continue;

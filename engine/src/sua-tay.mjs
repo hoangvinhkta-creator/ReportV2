@@ -32,6 +32,8 @@
  * danh sách (CLAUDE.md: "Không im lặng bỏ qua"). Nó không bị xoá — dòng có
  * thể quay lại ở lượt nhập sau.
  */
+import { phanChieuThuHoi } from "./btl.mjs";
+
 
 const laObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const lamTron = (x) => Math.round((Number(x) || 0) * 100) / 100;
@@ -117,6 +119,9 @@ export function apDungSuaTay(bang, quyetDinh) {
   }
   bang.ngay = bang.ngay.filter((ng) => ng.don.length);
 
+  /* Phiếu thu hồi chép số của dòng gốc SAU mọi sửa tay, TRƯỚC khi cộng tổng
+     (`btl.mjs`, chủ dự án chốt 30/11/2026: gốc + thu hồi = 0). */
+  phanChieuThuHoi(bang);
   tinhLaiTong(bang);
 
   /* Quyết định còn đó mà không dòng nào mang khoá ấy nữa. KHÔNG xoá chúng:

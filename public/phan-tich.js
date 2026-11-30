@@ -227,13 +227,24 @@
     const kAm = khoi(o, "Dòng làm doanh số quy đổi âm — " + ta.so_dong + " dòng, lợi nhuận " + nghin(ta.loi_nhuan),
       Object.entries(ta.theo_loai || {}).map(([l, x]) => (LOAI[l] || l) + ": " + x.so_dong + " dòng, " + nghin(x.loi_nhuan)).join(" · ")
       + (am.chiet_khau && am.chiet_khau.so_dong ? " · Chiết khấu gộp (không phải mã hàng): " + am.chiet_khau.so_dong + " dòng, " + nghin(am.chiet_khau.tien) : "")
-      + (am.tra_lai && am.tra_lai.so_dong ? " · Hàng trả lại (bù trừ đơn gốc, không liệt kê): " + am.tra_lai.so_dong + " dòng, " + nghin(am.tra_lai.loi_nhuan) : "")
+      + (am.tra_lai && am.tra_lai.so_dong ? " · Hàng trả lại và phiếu thu hồi (bù trừ đơn gốc, không liệt kê): " + am.tra_lai.so_dong + " dòng, " + nghin(am.tra_lai.loi_nhuan) : "")
       + (d.da_an && d.da_an.dong_am ? " · Đang ẩn " + d.da_an.dong_am + " dòng đã kiểm tra." : ""));
     bang(kAm, [
       COT_KIEM, ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],
       ["SL", (r) => r.sl, 1], ["Giá bán", (r) => nghin(r.gia_ban), 1], ["Giá nhập", giaNhap, 1],
       ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Loại", (r) => LOAI[r.loai] || r.loai],
     ], am.dong_am || [], (r) => (r.loai === "ban-lo" ? "hangCham" : null));
+
+    /* Phiếu thu hồi chưa truy ra đơn gốc (30/11/2026) */
+    if (am.thu_hoi_chua_khop && am.thu_hoi_chua_khop.length) {
+      const kTh = khoi(o, "Phiếu thu hồi chưa trừ được đơn gốc — " + am.thu_hoi_chua_khop.length + " dòng",
+        "Tên hàng ghi số đơn gốc nhưng report không tìm thấy đơn đó trong tháng (đơn ở tháng khác, hoặc đơn có nhiều mặt hàng mà không rõ món nào). Doanh số đơn gốc CHƯA bị trừ.");
+      bang(kTh, [
+        ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", (r) => r.ten],
+        ["Đơn gốc", (r) => r.don_goc || "—"],
+        ["Lý do", (r) => (r.ly_do === "chua-ro-dong" ? "đơn gốc có nhiều mặt hàng, không rõ món nào" : "không thấy đơn gốc trong tháng")],
+      ], am.thu_hoi_chua_khop);
+    }
 
     /* Cờ 2 — tỉ suất cao bất thường */
     const tc = am.ty_suat_cao_tong || { so_dong: 0, lai_vuot: 0 };
