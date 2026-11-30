@@ -3041,7 +3041,8 @@ const datNhanXet = boc("quantri", async ({ nguoi, request, env, rid }) => {
   let so_lieu = null;
   if (than.so_lieu && typeof than.so_lieu === "object") {
     const chu = JSON.stringify(than.so_lieu);
-    if (chu.length > 80000) throw new LoiXacThuc(400, "so-lieu-qua-lon");
+    /* Chụp TRỌN báo cáo (30/11/2026) để mở lại báo cáo cũ đúng như lúc làm. */
+    if (chu.length > 600000) throw new LoiXacThuc(400, "so-lieu-qua-lon");
     so_lieu = than.so_lieu;
   }
   /* Khoá = ngày + loại: hai báo cáo cùng ngày (báo cáo tháng ngày mùng 3 trùng

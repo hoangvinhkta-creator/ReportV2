@@ -191,6 +191,10 @@ const GOC = path.resolve(__dirname, '..');
     ok('mặt hàng có giá bán / giá nhập bình quân', [mh.gia_ban_tb, mh.gia_nhap_tb], [100000000, 92000000]);
     const mv = P.phanTich(JSON.parse(JSON.stringify(bang)), { bang_mua_vu: [{ ky: '2025-11', vai: 'cung-thang-nam-truoc', bang: JSON.parse(JSON.stringify(bang)) }] }).mua_vu;
     ok('mùa vụ: tháng năm trước theo ngành', [mv[0].ky, mv[0].theo_nganh[0].nganh], ['2025-11', 'Máy giặt']);
+    const nt = P.phanTich(JSON.parse(JSON.stringify(bang)), { tu: '2026-11-26', den: '2026-11-27',
+      bang_mua_vu: [{ ky: '2025-11', vai: 'cung-thang-nam-truoc', bang: { ngay: [{ ngay: '2025-11-26', don: [{ so_ct: 'A', line: 'Tân Á', nhan_vien: 'X', dong: [dong('Q', { tong_ban: 50000000 })] }] }] } }] }).ky_bao_cao;
+    ok('cùng kỳ năm trước: đúng ngày lùi 1 năm', [nt.ky_nam_truoc.tu, nt.ky_nam_truoc.tong.doanh_so], ['2025-11-26', 50000000]);
+    ok('…và % so với năm trước', nt.so_voi_nam_truoc.doanh_so_pt, Math.round((nt.tong.doanh_so - 50000000) * 10000 / 50000000) / 100);
     ok('không có mùa vụ → null', P.phanTich(JSON.parse(JSON.stringify(bang)), {}).mua_vu, null);
     ok('không truyền kỳ trước → ky_truoc null', P.phanTich(JSON.parse(JSON.stringify(bang)), { tu: '2026-11-27', den: '2026-11-27' }).ky_bao_cao.ky_truoc, null);
   }

@@ -231,6 +231,26 @@ function soVoiTruoc(nay, truoc) {
   };
 }
 
+/** CÙNG KỲ NĂM TRƯỚC (30/11/2026 — báo cáo tháng 10 viết "chưa so được với
+ *  cùng kỳ năm trước vì JSON không có số này"). Dùng lại các bảng mùa vụ
+ *  Gateway đã dựng (cùng tháng / tháng tới năm trước), cộng đúng những ngày
+ *  [tu − 1 năm, den − 1 năm]. Kỳ vắt sang tháng năm trước chưa dựng thì phần
+ *  ấy thiếu — `ngay_thieu` nói ra thay vì để một con số trông như đủ. */
+function soVoiNamTruoc(nay, bangMuaVu, tu, den) {
+  if (!nay || !Array.isArray(bangMuaVu) || !bangMuaVu.length) return nay;
+  const lui = (x) => String(Number(x.slice(0, 4)) - 1).padStart(4, "0") + x.slice(4);
+  const tuN = lui(tu), denN = lui(den);
+  const bangs = bangMuaVu.map((x) => x && x.bang).filter(Boolean);
+  const kt = kyBaoCao(bangs, tuN, denN);
+  if (!kt) return nay;
+  const coThang = new Set(bangMuaVu.map((x) => x && x.ky));
+  const thieu = [tuN.slice(0, 7), denN.slice(0, 7)].filter((k) => !coThang.has(k));
+  const pt = (a, b) => (laSo(a) && laSo(b) && b !== 0 ? lamTron((a - b) * 100 / Math.abs(b)) : null);
+  return { ...nay,
+    ky_nam_truoc: { tu: kt.tu, den: kt.den, tong: kt.tong, theo_line: kt.theo_line, thieu_thang: [...new Set(thieu)] },
+    so_voi_nam_truoc: { doanh_so_pt: pt(nay.tong.doanh_so, kt.tong.doanh_so), so_don_pt: pt(nay.tong.so_don, kt.tong.so_don) } };
+}
+
 /** Báo cáo phân tích của MỘT kỳ.
  *
  *  `bang` — bảng đơn đã dựng trọn của tab [Tổng hợp] (mọi line).
@@ -411,8 +431,9 @@ export function phanTich(bang, tuyChon) {
     chua_co_gia: { so_dong: so(tg.chua_co_gia) || 0, theo_ly_do: tg.theo_ly_do || {} },
     cho_duyet: tc.cho_duyet || null,
     mua_vu: muaVu(tc.bang_mua_vu),
-    ky_bao_cao: soVoiTruoc(
+    ky_bao_cao: soVoiNamTruoc(soVoiTruoc(
       kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu, tc.den),
       kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu_truoc, tc.den_truoc)),
+      tc.bang_mua_vu, tc.tu, tc.den),
   };
 }
