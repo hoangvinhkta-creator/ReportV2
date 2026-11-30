@@ -40,18 +40,19 @@ const GOC = path.resolve(__dirname, '..');
     ngay: [
       { ngay: '2026-11-26', doanh_so: 100, loi_nhuan: 5, so_don: 2, don: [
         { so_ct: 'BH1', line: 'Nội thành', nhan_vien: 'An', ...KHACH, tong_ban: 30000000, loi_nhuan: 1200000, dong: [
-          dong('NT 3%', { he_so_pt: 2, tong_ban: 10000000, loi_nhuan: 300000 }),
+          dong('NT 3%', { he_so_pt: 2, tong_ban: 200000000, loi_nhuan: 6000000 }),
+          dong('NT 3% nhỏ', { he_so_pt: 2, tong_ban: 10000000, loi_nhuan: 300000 }),
           dong('NT 2,5%', { he_so_pt: 2, tong_ban: 10000000, loi_nhuan: 250000 }),
           dong('GD 9%', { he_so_pt: 8, la_gia_dung: true, tong_ban: 10000000, loi_nhuan: 900000 }),
         ] },
         { so_ct: 'BH2', line: 'Tín Phát', nhan_vien: 'Bình', ...KHACH, tong_ban: 9000000, loi_nhuan: 500000, dong: [
-          dong('TP 10%', { he_so_pt: 7.5, tong_ban: 20000000, loi_nhuan: 2000000 }),
+          dong('TP 10%', { he_so_pt: 7.5, tong_ban: 200000000, loi_nhuan: 20000000 }),
           dong('Chiết khấu', { la_chiet_khau: true, tong_ban: -1000000, loi_nhuan: -500000, ma_bang_gia: null, ma_hien: null }),
         ] },
       ] },
       { ngay: '2026-11-27', doanh_so: 200, loi_nhuan: 2, so_don: 3, don: [
         { so_ct: 'BH3', line: 'Tân Á', nhan_vien: 'Chi', ...KHACH, dong: [
-          dong('TA 8%', { tong_ban: 10000000, loi_nhuan: 800000 }),
+          dong('TA 8%', { tong_ban: 100000000, loi_nhuan: 8000000 }),
           dong('TA 7%', { tong_ban: 10000000, loi_nhuan: 700000 }),
           dong('Bán lỗ', { tong_ban: 5000000, gia_ban: 5000000, gia_nhap: 5600000, loi_nhuan: -600000 }),
           dong('Quà 0đ', { tong_ban: 0, gia_ban: 0, gia_nhap: 300000, loi_nhuan: -300000, la_dong_0d: true }),
@@ -80,7 +81,8 @@ const GOC = path.resolve(__dirname, '..');
     ok('7% ở line khác (dưới 7,15%) → KHÔNG cờ', ten.includes('TA 7%'), false);
     const nt = kq.co.ty_suat_cao.find((x) => x.ten === 'NT 3%');
     ok('…kèm ngưỡng và tỉ suất', [nt.ty_suat_pt, nt.nguong_pt], [3, 2.6]);
-    ok('…lãi vượt = lợi nhuận − doanh số × hệ số', nt.lai_vuot, 100000);
+    ok('…lãi vượt = lợi nhuận − doanh số × hệ số', nt.lai_vuot, 2000000);
+    ok('vượt tỉ suất nhưng lãi vượt chỉ 100 nghìn → KHÔNG cờ (chốt 30/11/2026)', ten.includes('NT 3% nhỏ'), false);
     ok('xếp theo lãi vượt, lớn trước', kq.co.ty_suat_cao[0].ten, 'TP 10%');
     const tp = kq.co.ty_suat_cao.find((x) => x.ten === 'TP 10%');
     ok('đơn có chiết khấu gộp → kèm cờ và tỉ suất cả đơn', [tp.don_co_chiet_khau, tp.ty_suat_don_pt], [true, 5.56]);
@@ -92,9 +94,9 @@ const GOC = path.resolve(__dirname, '..');
     const sp = (ten, them) => dong(ten, { he_so_pt: 7.5, ...them });
     const b = { tom_tat_kpi: {}, ngay: [{ ngay: '2026-11-20', don: [{ so_ct: 'SP1', line: 'Shopee', nhan_vien: 'D', dong: [
       sp('SP 15%', { khoa: 'k1', tong_ban: 4000000, loi_nhuan: 600000 }),
-      sp('SP 25%', { khoa: 'k2', tong_ban: 4000000, loi_nhuan: 1000000 }),
+      sp('SP 25%', { khoa: 'k2', tong_ban: 20000000, loi_nhuan: 5000000 }),
       sp('SP lãi 1,6tr', { khoa: 'k3', tong_ban: 20000000, loi_nhuan: 1600000 }),
-      sp('SP 30%', { khoa: 'k5', tong_ban: 1000000, loi_nhuan: 300000 }),
+      sp('SP 30%', { khoa: 'k5', tong_ban: 10000000, loi_nhuan: 3000000 }),
       sp('SP âm', { khoa: 'k4', tong_ban: 1000000, loi_nhuan: -100000 }),
     ] }] }] };
     const r = P.phanTich(JSON.parse(JSON.stringify(b)), {});
@@ -104,7 +106,7 @@ const GOC = path.resolve(__dirname, '..');
     ok('8% dù lãi dòng 1,6 triệu → KHÔNG cờ', ten.includes('SP lãi 1,6tr'), false);
 
     console.log('\nA3) "Đã kiểm tra": ẩn khi hai con số còn nguyên, đổi thì hiện lại');
-    const dk = { k2: { gia_nhap: 9000000, tong_ban: 4000000 }, k4: { gia_nhap: 9000000, tong_ban: 1000000 },
+    const dk = { k2: { gia_nhap: 9000000, tong_ban: 20000000 }, k4: { gia_nhap: 9000000, tong_ban: 1000000 },
       k5: { gia_nhap: 8000000, tong_ban: 1000000 } };
     const r2 = P.phanTich(JSON.parse(JSON.stringify(b)), { da_kiem: dk });
     const ten2 = r2.co.ty_suat_cao.map((x) => x.ten);
@@ -156,11 +158,11 @@ const GOC = path.resolve(__dirname, '..');
     const chi = kq.theo_nhan_vien.find((x) => x.nhan_vien === 'Chi');
     ok('nhân viên đếm dòng âm và dòng lãi dày', [chi.dong_am, chi.dong_ty_suat_cao], [2, 1]);
     ok('doanh số nhân viên gồm cả chiết khấu (doanh số thuần)',
-       kq.theo_nhan_vien.find((x) => x.nhan_vien === 'Bình').doanh_so, 19000000);
+       kq.theo_nhan_vien.find((x) => x.nhan_vien === 'Bình').doanh_so, 199000000);
     ok('bộ đếm Chờ duyệt đi kèm nguyên vẹn', kq.cho_duyet, { tong: 7, gia_nhap: 4 });
     ok('dòng còn thiếu giá', kq.chua_co_gia.so_dong, 3);
     ok('ngành: chiết khấu và phụ phí không phải mặt hàng',
-       kq.theo_nganh.reduce((s, x) => s + x.so_luong, 0), 8);
+       kq.theo_nganh.reduce((s, x) => s + x.so_luong, 0), 9);
   }
 
   console.log('\nE2) Kỳ báo cáo (CN: tuần; T3/T5: từ lần báo cáo trước) — vắt được qua hai tháng');
@@ -173,7 +175,7 @@ const GOC = path.resolve(__dirname, '..');
     const k = r.ky_bao_cao;
     ok('đúng khoảng ngày', [k.tu, k.den, k.so_ngay], ['2026-10-31', '2026-11-26', 27]);
     ok('chỉ cộng ngày trong kỳ (31/10 + 26/11)', k.so_ngay_co_don, 2);
-    ok('doanh số kỳ', k.tong.doanh_so, 1000000 + 30000000 + 19000000);
+    ok('doanh số kỳ', k.tong.doanh_so, 1000000 + 230000000 + 199000000);
     ok('không có tu/den → không có kỳ', kq.ky_bao_cao, null);
   }
 

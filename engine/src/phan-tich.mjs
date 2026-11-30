@@ -45,6 +45,11 @@ export const BOI_TY_SUAT_CAO = 1.3;
  *  án sửa lại 29/11/2026: bản "hoặc lãi dòng > 1,5 triệu" gắn cờ cả máy sấy
  *  tỉ suất 11%). */
 export const NGUONG_RIENG = { Shopee: { ty_suat_pt: 20 } };
+
+/** VÀ lãi vượt (lợi nhuận − doanh số × hệ số) phải trên 1.000.000 đ — chủ dự
+ *  án chốt 30/11/2026: hàng nhỏ dễ vượt tỉ suất nhưng phần dư chỉ vài chục
+ *  nghìn, hiện ra thì danh sách dài mà không đổi được con số nào đáng kể. */
+export const LAI_VUOT_TOI_THIEU = 1_000_000;
 /** Trần độ dài danh sách gắn cờ: đủ cho một tháng thật, không phình JSON. */
 const TRAN_DS = 200;
 const TOP = 15;
@@ -168,6 +173,7 @@ export function phanTich(bang, tuyChon) {
   const daAn = { dong_am: 0, ty_suat_cao: 0 };
   const traLai = { so_dong: 0, loi_nhuan: 0 };
   const thuHoiChuaKhop = [];
+  const quaNho = { so_dong: 0, loi_nhuan: 0 };
 
   const nhanVien = new Map(), nganh = new Map(), hang = new Map(), matHang = new Map();
   const dongAm = [], tySuatCao = [];
@@ -207,6 +213,9 @@ export function phanTich(bang, tuyChon) {
            là phần bù trừ của đơn gốc (lợi nhuận = −lãi đơn gốc, `btl.mjs`),
            không phải một lần bán làm âm doanh số. Chỉ đếm riêng. */
         if (laSo(ln) && ln < 0 && d.la_btl) { traLai.so_dong++; traLai.loi_nhuan = lamTron(traLai.loi_nhuan + ln); }
+        /* Quà 0đ giá vốn dưới 500 nghìn: không liệt kê (chốt 30/11/2026, cùng
+           cờ `can_soi_lo` của `sua-tay.mjs`) — chỉ đếm. */
+        else if (laSo(ln) && ln < 0 && d.can_soi_lo === false) { quaNho.so_dong++; quaNho.loi_nhuan = lamTron(quaNho.loi_nhuan + ln); }
         else if (laSo(ln) && ln < 0 && anDi) daAn.dong_am++;
         else if (laSo(ln) && ln < 0) {
           const loai = loaiDongAm(d);
@@ -222,8 +231,10 @@ export function phanTich(bang, tuyChon) {
           const rieng = NGUONG_RIENG[don.line];
           const nguong = rieng ? rieng.ty_suat_pt : hs * BOI_TY_SUAT_CAO;
           const vuot = rieng ? ts > rieng.ty_suat_pt : ts >= nguong;
-          if (vuot && anDi) daAn.ty_suat_cao++;
-          if (vuot && !anDi) {
+          const laiVuot = ln - ds * hs / 100;
+          const dangSoi = vuot && laiVuot > LAI_VUOT_TOI_THIEU;
+          if (dangSoi && anDi) daAn.ty_suat_cao++;
+          if (dangSoi && !anDi) {
             const lnDon = so(don.loi_nhuan), dsDon = so(don.tong_ban);
             tySuatCao.push({
               ...tomDong(ng, don, d),
@@ -308,7 +319,7 @@ export function phanTich(bang, tuyChon) {
   const tg = bang.tom_tat_gia || {};
   return {
     ky: tc.ky || null, hom_nay: homNay,
-    nguong: { boi_ty_suat_cao: BOI_TY_SUAT_CAO, rieng: NGUONG_RIENG },
+    nguong: { boi_ty_suat_cao: BOI_TY_SUAT_CAO, rieng: NGUONG_RIENG, lai_vuot_toi_thieu: LAI_VUOT_TOI_THIEU },
     da_an: daAn,
     tong, ngay_xet, theo_ngay: theoNgay, theo_line: theoLine, theo_nhan_vien: nv,
     theo_nganh: raDs(nganh, TOP), theo_hang: raDs(hang, TOP), mat_hang_top: raDs(matHang, TOP),
@@ -317,6 +328,7 @@ export function phanTich(bang, tuyChon) {
       dong_am_tong: { so_dong: dongAm.length, loi_nhuan: lamTron(dongAm.reduce((s, x) => s + (x.loi_nhuan || 0), 0)), theo_loai: amTheoLoai },
       chiet_khau: chietKhau,
       tra_lai: traLai,
+      qua_tang_nho: quaNho,
       thu_hoi_chua_khop: thuHoiChuaKhop,
       ty_suat_cao: tySuatCao.slice(0, TRAN_DS),
       ty_suat_cao_tong: { so_dong: tySuatCao.length, lai_vuot: lamTron(tySuatCao.reduce((s, x) => s + x.lai_vuot, 0)) },

@@ -286,6 +286,12 @@ const GOC = path.resolve(__dirname, '..');
     ok('  · dù lợi nhuận cũng âm', lai[1].loi_nhuan < 0, true);
     ok('dòng bán trả lại: KHÔNG bôi (trả hàng thì âm là đúng)', lai[2].la_lo, false);
     ok('  · dù lợi nhuận cũng âm', lai[2].loi_nhuan < 0, true);
+    /* Chốt 30/11/2026: bộ lọc "dòng lỗ" đọc `can_soi_lo` — bán dưới giá nhập
+       VÀ quà 0đ có giá vốn từ 500 nghìn. Trả hàng thì không. */
+    ok('can_soi_lo: dòng bán dưới giá vốn', lai[0].can_soi_lo, true);
+    ok('can_soi_lo: quà 0đ giá vốn 20 triệu → CÓ', lai[1].can_soi_lo, true);
+    ok('can_soi_lo: trả hàng → KHÔNG', lai[2].can_soi_lo, false);
+    ok('ngưỡng quà tặng', S.NGUONG_QUA_TANG_SOI, 500000);
   }
 
   console.log('\nY2) Dòng chiết khấu gộp cũng đứng ngoài, và dòng có lãi thì không đỏ');

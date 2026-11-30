@@ -34,6 +34,9 @@
  */
 import { phanChieuThuHoi } from "./btl.mjs";
 
+/** Quà tặng 0đ có giá vốn từ mức này trở lên mới vào bộ lọc/danh sách lỗ. */
+export const NGUONG_QUA_TANG_SOI = 500000;
+
 
 const laObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const lamTron = (x) => Math.round((Number(x) || 0) * 100) / 100;
@@ -161,6 +164,7 @@ function tinhLaiTong(bang) {
              hình dạng dòng cho mọi loại, màn hình đọc một bộ trường chứ không
              phải nhớ dòng nào có trường nào. */
           d.la_lo = false;
+          d.can_soi_lo = false;
           continue;
         }
         /* Sửa tay giá nhập xong thì lợi nhuận dòng phải tính lại — nó là
@@ -194,6 +198,16 @@ function tinhLaiTong(bang) {
            dòng ấy lỗ hay không. */
         d.la_lo = typeof d.loi_nhuan === "number" && d.loi_nhuan < 0
           && !d.la_chiet_khau && !d.la_dong_0d && !d.btl_trang_thai;
+        /* CẦN SOI LỖ — chủ dự án chốt 30/11/2026, là thứ bộ lọc "dòng lỗ" của
+           bảng và danh sách âm của báo cáo đọc: mọi dòng bán dưới giá nhập
+           (`la_lo`), CỘNG quà tặng 0đ mà giá vốn từ 500.000 đ trở lên. Quà nhỏ
+           (giá treo, ấm siêu tốc) là chính sách bán hàng thường ngày — hiện
+           hết thì danh sách dài mà không ai đọc; quà lớn (một máy giặt 6 triệu
+           tặng không) thì phải có người nhìn. Bản trước lọc theo `la_lo` mà
+           `la_lo` cố ý bỏ quà 0đ, nên đơn tặng máy giặt âm 6 triệu không bao
+           giờ hiện khi bấm lọc. */
+        d.can_soi_lo = d.la_lo || (!!d.la_dong_0d && typeof d.loi_nhuan === "number"
+          && d.loi_nhuan <= -NGUONG_QUA_TANG_SOI);
       }
       don.tong_ban = tong;
       don.loi_nhuan = duLoi ? loi : null;
