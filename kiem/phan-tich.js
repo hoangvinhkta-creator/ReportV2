@@ -186,6 +186,12 @@ const GOC = path.resolve(__dirname, '..');
     ok('so với kỳ trước (%)', k2.so_voi_truoc.doanh_so_pt, Math.round((k2.tong.doanh_so - 429000000) * 10000 / 429000000) / 100);
     ok('line mang doanh số kỳ trước (line không bán kỳ trước → null)',
        k2.theo_line.find((x) => x.line === 'Tân Á').doanh_so_truoc, null);
+    ok('nhân viên × ngành có trong kỳ', k2.nhan_vien_nganh.some((x) => x.nhan_vien === 'Chi' && x.nganh === 'Máy giặt'), true);
+    const mh = r2.mat_hang_top.find((x) => x.ten === 'TA 8%');
+    ok('mặt hàng có giá bán / giá nhập bình quân', [mh.gia_ban_tb, mh.gia_nhap_tb], [100000000, 92000000]);
+    const mv = P.phanTich(JSON.parse(JSON.stringify(bang)), { bang_mua_vu: [{ ky: '2025-11', vai: 'cung-thang-nam-truoc', bang: JSON.parse(JSON.stringify(bang)) }] }).mua_vu;
+    ok('mùa vụ: tháng năm trước theo ngành', [mv[0].ky, mv[0].theo_nganh[0].nganh], ['2025-11', 'Máy giặt']);
+    ok('không có mùa vụ → null', P.phanTich(JSON.parse(JSON.stringify(bang)), {}).mua_vu, null);
     ok('không truyền kỳ trước → ky_truoc null', P.phanTich(JSON.parse(JSON.stringify(bang)), { tu: '2026-11-27', den: '2026-11-27' }).ky_bao_cao.ky_truoc, null);
   }
 
@@ -211,6 +217,7 @@ const GOC = path.resolve(__dirname, '..');
     ok('Engine cũ chưa có cửa → mã lỗi riêng (bẫy số 4)', /engine-chua-co-phan-tich/.test(doc1), true);
     ok('ghi nhận xét CHỈ Quản trị', /const datNhanXet = boc\("quantri"/.test(GW), true);
     ok('nhận xét nằm dưới bc/quyetdinh (rules đã live)', /const DUONG_NHAN_XET = "bc\/quyetdinh\/phan-tich"/.test(GW), true);
+    ok('mùa vụ dựng hỏng thì báo ra, không im lặng', /loi_mua_vu/.test(GW), true);
     ok('có GET lịch sử báo cáo', /\["GET \/api\/phan-tich\/lich-su", layLichSuPhanTich\]/.test(GW), true);
     ok('có GET một báo cáo cũ', /\["GET \/api\/phan-tich\/bao-cao", layMotBaoCao\]/.test(GW), true);
     ok('nhận xét khoá theo ngày + loại (không đè nhau)', /const khoa = ngay \+ \(loai \? "_" \+ loai : ""\)/.test(GW), true);

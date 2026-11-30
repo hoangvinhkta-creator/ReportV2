@@ -350,7 +350,7 @@
       ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Tỉ suất", (r) => pt(r.ty_suat_pt), 1]];
     bang(khoi(o, "Ngành hàng — 15 ngành doanh số cao nhất"), cotGop("Ngành", (r) => r.nganh), d.theo_nganh || []);
     bang(khoi(o, "Hãng — 15 hãng doanh số cao nhất"), cotGop("Hãng", (r) => r.hang), d.theo_hang || []);
-    bang(khoi(o, "Mặt hàng — 15 mặt hàng doanh số cao nhất"), cotGop("Mặt hàng", hang), d.mat_hang_top || []);
+    bang(khoi(o, "Mặt hàng — 15 mặt hàng doanh số cao nhất"), cotGop("Mặt hàng", hang), (d.mat_hang_top || []).slice(0, 15));
 
     /* Theo ngày — thanh dài theo doanh số (định dạng) */
     const kNgay = khoi(o, "Theo ngày (nghìn đ)");
