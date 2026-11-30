@@ -224,8 +224,10 @@
       hop: (d) => !!d.ly_do_chua_ma },
     gia: { cot: "Giá nhập", nhan: "Chỉ hiện dòng CHƯA CÓ GIÁ NHẬP",
       hop: (d) => d.gia_nhap === null || d.gia_nhap === undefined },
-    lo: { cot: "Lợi nhuận", nhan: "Chỉ hiện dòng LỖ",
-      hop: (d) => !!d.la_lo },
+    /* `can_soi_lo` (Engine, 30/11/2026): dòng bán dưới giá nhập + quà 0đ có
+       giá vốn từ 500 nghìn trở lên. Luật nằm ở `sua-tay.mjs`, đây chỉ đọc. */
+    lo: { cot: "Lợi nhuận", nhan: "Chỉ hiện dòng LỖ (bán dưới giá nhập, quà tặng từ 500 nghìn)",
+      hop: (d) => !!(d.can_soi_lo ?? d.la_lo) },
     /* Lọc theo ĐƠN chứ không theo dòng (chủ dự án chốt 28/09/2026: "các đơn
        đang có số liệu chưa trùng khớp") — một đơn lệch hiện ĐỦ mọi dòng của
        nó, vì dòng khớp đứng cạnh dòng lệch là thứ giúp đọc ra vì sao lệch.

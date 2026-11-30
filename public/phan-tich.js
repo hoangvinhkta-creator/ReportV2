@@ -227,6 +227,7 @@
     const kAm = khoi(o, "Dòng làm doanh số quy đổi âm — " + ta.so_dong + " dòng, lợi nhuận " + nghin(ta.loi_nhuan),
       Object.entries(ta.theo_loai || {}).map(([l, x]) => (LOAI[l] || l) + ": " + x.so_dong + " dòng, " + nghin(x.loi_nhuan)).join(" · ")
       + (am.chiet_khau && am.chiet_khau.so_dong ? " · Chiết khấu gộp (không phải mã hàng): " + am.chiet_khau.so_dong + " dòng, " + nghin(am.chiet_khau.tien) : "")
+      + (am.qua_tang_nho && am.qua_tang_nho.so_dong ? " · Quà tặng dưới 500 nghìn (không liệt kê): " + am.qua_tang_nho.so_dong + " dòng, " + nghin(am.qua_tang_nho.loi_nhuan) : "")
       + (am.tra_lai && am.tra_lai.so_dong ? " · Hàng trả lại và phiếu thu hồi (bù trừ đơn gốc, không liệt kê): " + am.tra_lai.so_dong + " dòng, " + nghin(am.tra_lai.loi_nhuan) : "")
       + (d.da_an && d.da_an.dong_am ? " · Đang ẩn " + d.da_an.dong_am + " dòng đã kiểm tra." : ""));
     bang(kAm, [
@@ -250,7 +251,7 @@
     const tc = am.ty_suat_cao_tong || { so_dong: 0, lai_vuot: 0 };
     const kCao = khoi(o, "Tỉ suất lợi nhuận cao bất thường — " + tc.so_dong + " dòng, lãi vượt " + nghin(tc.lai_vuot),
       "Gắn cờ khi tỉ suất của dòng ≥ " + ((d.nguong && d.nguong.boi_ty_suat_cao) || 1.3).toLocaleString("vi-VN")
-      + " × hệ số quy đổi của dòng (Nội thành 2%, gia dụng 8%, Tín Phát 7,5%, line khác 5,5%); riêng Shopee: chỉ khi tỉ suất vượt 20%. Lãi dày bất thường thường là giá nhập sai."
+      + " × hệ số quy đổi của dòng (Nội thành 2%, gia dụng 8%, Tín Phát 7,5%, line khác 5,5%); riêng Shopee: chỉ khi tỉ suất vượt 20%; và lãi vượt phải trên 1 triệu. Lãi dày bất thường thường là giá nhập sai."
       + (d.da_an && d.da_an.ty_suat_cao ? " Đang ẩn " + d.da_an.ty_suat_cao + " dòng đã kiểm tra." : ""));
     bang(kCao, [
       COT_KIEM, ["Ngày", (r) => ngayVN(r.ngay)], ["Số CT", (r) => r.so_ct], ["Line · NV", ai], ["Hàng", hang],

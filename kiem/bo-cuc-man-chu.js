@@ -590,7 +590,7 @@ console.log('\n13) Ba bộ lọc trên đầu cột — danh sách VIỆC, khôn
      tặng 0 đồng, bán trả lại — đã bị Engine loại khỏi `la_lo`. So `< 0` ở
      trình duyệt là dựng lại một luật nghiệp vụ (LUẬT SỐ 1) và cho ra một
      danh sách việc đầy những dòng không có việc gì phải làm. */
-  ok('lọc "lỗ" đọc cờ la_lo của Engine', /hop: \(d\) => !!d\.la_lo/.test(khoi), true);
+  ok('lọc "lỗ" đọc cờ can_soi_lo của Engine (30/11/2026)', /hop: \(d\) => !!\(d\.can_soi_lo \?\? d\.la_lo\)/.test(khoi), true);
   ok('  · và KHÔNG có phép so tay nào trong bảng bộ lọc',
      /[<>]=?\s*0/.test(khoi.replace(/\/\*[\s\S]*?\*\//g, ' ')), false);
 
