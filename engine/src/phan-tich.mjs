@@ -53,6 +53,8 @@ export const LAI_VUOT_TOI_THIEU = 1_000_000;
 /** Trần độ dài danh sách gắn cờ: đủ cho một tháng thật, không phình JSON. */
 const TRAN_DS = 200;
 const TOP = 15;
+/* Mặt hàng: 30 mã — đủ cho lượt AI dò giá đối thủ (30/11/2026); màn hình vẽ 15. */
+const TOP_MH = 30;
 
 const lamTron = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const so = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
@@ -105,7 +107,12 @@ function daKiem(dk, d) {
 }
 
 const raDs = (bo, n) => [...bo.values()]
-  .map((o) => ({ ...o, ty_suat_pt: tySuat(o.loi_nhuan, o.doanh_so) }))
+  .map((o) => ({ ...o, ty_suat_pt: tySuat(o.loi_nhuan, o.doanh_so),
+    /* Giá bán / giá nhập BÌNH QUÂN một chiếc — để so với giá niêm yết của đối
+       thủ (30/11/2026). Chỉ khi mọi dòng có lợi nhuận, nếu không giá nhập bình
+       quân là con số thiếu một phần. */
+    gia_ban_tb: o.so_luong > 0 ? lamTron(o.doanh_so / o.so_luong) : null,
+    gia_nhap_tb: o.so_luong > 0 && !o.dong_thieu_ln ? lamTron((o.doanh_so - o.loi_nhuan) / o.so_luong) : null }))
   .sort((a, b) => b.doanh_so - a.doanh_so)
   .slice(0, n || Infinity);
 
@@ -119,6 +126,9 @@ function kyBaoCao(bangs, tu, den) {
   if (!laNgay(tu) || !laNgay(den) || tu > den) return null;
   const tong = { doanh_so: 0, loi_nhuan: 0, quy_doi: 0, so_don: 0, dong_thieu_ln: 0 };
   const line = new Map(), nv = new Map(), ngay = [];
+  /* Nhân viên × ngành (30/11/2026): mạnh/yếu theo ngành hàng và biên lợi nhuận
+     — phần "từng nhân viên" của báo cáo tháng đọc đúng bảng này. */
+  const nvNganh = new Map();
   const cong1 = (o, don) => {
     o.so_don++;
     for (const d of don.dong || []) {
@@ -141,6 +151,16 @@ function kyBaoCao(bangs, tu, den) {
         if (!line.has(l)) line.set(l, moi({ line: l }));
         if (!nv.has(v)) nv.set(v, moi({ nhan_vien: v, line: don.line || null }));
         cong1(line.get(l), don); cong1(nv.get(v), don);
+        for (const d of don.dong || []) {
+          if (!laHang(d)) continue;
+          const k = v + "\x1f" + (d.nganh_hang || "Chưa phân loại");
+          if (!nvNganh.has(k)) nvNganh.set(k, { nhan_vien: v, nganh: d.nganh_hang || "Chưa phân loại", doanh_so: 0, loi_nhuan: 0, so_luong: 0, dong_thieu_ln: 0 });
+          const o = nvNganh.get(k);
+          o.doanh_so = lamTron(o.doanh_so + (Number(d.tong_ban) || 0));
+          o.so_luong += Number(d.so_luong) || 0;
+          if (d.loi_nhuan === null || d.loi_nhuan === undefined) o.dong_thieu_ln++;
+          else o.loi_nhuan = lamTron(o.loi_nhuan + Number(d.loi_nhuan));
+        }
       }
       ngay.push(n);
     }
@@ -153,7 +173,33 @@ function kyBaoCao(bangs, tu, den) {
     theo_line: [...line.values()].map(tySuatO).sort((a, b) => b.doanh_so - a.doanh_so),
     theo_nhan_vien: [...nv.values()].map(tySuatO).sort((a, b) => b.quy_doi - a.quy_doi),
     theo_ngay: ngay.sort((a, b) => (a.ngay < b.ngay ? -1 : 1)).map(tySuatO),
+    nhan_vien_nganh: [...nvNganh.values()].map(tySuatO)
+      .sort((a, b) => (a.nhan_vien !== b.nhan_vien ? (a.nhan_vien < b.nhan_vien ? -1 : 1) : b.doanh_so - a.doanh_so)),
   };
+}
+
+/** Mùa vụ (30/11/2026): cùng tháng năm trước và THÁNG TỚI năm trước — để
+ *  báo cáo tháng gợi ý nhập hàng/đẩy ngành theo mùa từ chính lịch sử bán của
+ *  công ty. Chỉ doanh số và số lượng: kỳ cũ có thể chưa có giá vốn. */
+function muaVu(ds) {
+  if (!Array.isArray(ds)) return null;
+  return ds.filter((x) => x && x.bang && Array.isArray(x.bang.ngay)).map(({ ky, vai, bang: b }) => {
+    const ng = new Map(), mh = new Map();
+    let doanh_so = 0, so_don = 0;
+    for (const n of b.ngay) for (const don of n.don || []) {
+      so_don++;
+      for (const d of don.dong || []) {
+        doanh_so = lamTron(doanh_so + (Number(d.tong_ban) || 0));
+        if (!laHang(d)) continue;
+        cong(ng, d.nganh_hang || "Chưa phân loại", { nganh: d.nganh_hang || "Chưa phân loại" }, d);
+        cong(mh, d.ma_bang_gia || d.khoa_ten || d.ma_san_pham, { ten: d.ma_san_pham, ma: d.ma_hien || d.ma_bang_gia || null }, d);
+      }
+    }
+    const gon = (o) => ({ ...(o.nganh ? { nganh: o.nganh } : { ten: o.ten, ma: o.ma }), doanh_so: o.doanh_so, so_luong: o.so_luong });
+    return { ky, vai, doanh_so, so_don,
+      theo_nganh: [...ng.values()].sort((a, b) => b.doanh_so - a.doanh_so).slice(0, 20).map(gon),
+      mat_hang_top: [...mh.values()].sort((a, b) => b.so_luong - a.so_luong).slice(0, 15).map(gon) };
+  });
 }
 
 /** Gắn KỲ TRƯỚC vào kỳ báo cáo — chủ dự án chốt 30/11/2026: "báo cáo mới cần
@@ -351,7 +397,7 @@ export function phanTich(bang, tuyChon) {
     nguong: { boi_ty_suat_cao: BOI_TY_SUAT_CAO, rieng: NGUONG_RIENG, lai_vuot_toi_thieu: LAI_VUOT_TOI_THIEU },
     da_an: daAn,
     tong, ngay_xet, theo_ngay: theoNgay, theo_line: theoLine, theo_nhan_vien: nv,
-    theo_nganh: raDs(nganh, TOP), theo_hang: raDs(hang, TOP), mat_hang_top: raDs(matHang, TOP),
+    theo_nganh: raDs(nganh, TOP), theo_hang: raDs(hang, TOP), mat_hang_top: raDs(matHang, TOP_MH),
     co: {
       dong_am: dongAm.slice(0, TRAN_DS),
       dong_am_tong: { so_dong: dongAm.length, loi_nhuan: lamTron(dongAm.reduce((s, x) => s + (x.loi_nhuan || 0), 0)), theo_loai: amTheoLoai },
@@ -364,6 +410,7 @@ export function phanTich(bang, tuyChon) {
     },
     chua_co_gia: { so_dong: so(tg.chua_co_gia) || 0, theo_ly_do: tg.theo_ly_do || {} },
     cho_duyet: tc.cho_duyet || null,
+    mua_vu: muaVu(tc.bang_mua_vu),
     ky_bao_cao: soVoiTruoc(
       kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu, tc.den),
       kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu_truoc, tc.den_truoc)),

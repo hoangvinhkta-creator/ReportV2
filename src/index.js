@@ -385,6 +385,11 @@ function kyTruoc(ky) {
  *  Chỉ trừ năm đi 1, không đụng tháng: đó đúng là phép so mùa vụ anh cần
  *  ("so sánh cùng tháng của năm trước"). 2026-01 → 2025-01, không phải
  *  2025-12 — khác hẳn `kyTruoc` ở ngay trên. */
+function kySau(ky) {
+  const nam = Number(ky.slice(0, 4)), thang = Number(ky.slice(5, 7));
+  return thang === 12 ? String(nam + 1).padStart(4, "0") + "-01" : ky.slice(0, 5) + String(thang + 1).padStart(2, "0");
+}
+
 function namTruoc(ky) {
   const nam = Number(ky.slice(0, 4));
   if (!Number.isFinite(nam)) return null;
@@ -2964,9 +2969,21 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
     const kt = await dungBangDonHang(env, kyThem, null, rid);
     bang_them.push(kt.bang);
   }
+  /* Mùa vụ (báo cáo tháng, `?mua_vu=1`, 30/11/2026): cùng tháng năm trước
+     và tháng tới năm trước. Dựng hỏng thì báo cáo vẫn ra, chỉ thiếu phần này
+     — và nói ra ở `loi_mua_vu`, không im lặng. */
+  const bang_mua_vu = [];
+  let loi_mua_vu = null;
+  if (q.get("mua_vu") === "1") {
+    const cung = namTruoc(ky), toi = namTruoc(kySau(ky));
+    for (const [kyMv, vai] of [[cung, "cung-thang-nam-truoc"], [toi, "thang-toi-nam-truoc"]]) {
+      try { bang_mua_vu.push({ ky: kyMv, vai, bang: (await dungBangDonHang(env, kyMv, null, rid)).bang }); }
+      catch (e) { loi_mua_vu = (loi_mua_vu ? loi_mua_vu + "; " : "") + kyMv + ": " + ((e && e.message) || e); }
+    }
+  }
   let pt;
   try {
-    pt = await env.REPORT_ENGINE.phanTich(kq.bang, { ky, hom_nay: homNay, cho_duyet: ra.dem,
+    pt = await env.REPORT_ENGINE.phanTich(kq.bang, { ky, hom_nay: homNay, cho_duyet: ra.dem, bang_mua_vu,
       da_kiem: dk.val || {}, tu: laNgayISO(tu) ? tu : null, den: laNgayISO(den) ? den : null, bang_them,
       tu_truoc: tuTruoc, den_truoc: denTruoc });
   } catch (e) {
@@ -2974,7 +2991,7 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
   }
   nhatKy({ rid, duong: "/api/phan-tich", ky, tu, den, dong_am: pt.co.dong_am_tong.so_dong,
            ty_suat_cao: pt.co.ty_suat_cao_tong.so_dong });
-  return { ...pt, nhan_xet, loi_nhan_xet,
+  return { ...pt, nhan_xet, loi_nhan_xet, loi_mua_vu,
     loi_nguon_crm: kq.loi_nguon_crm || null, loi_nguon_kpi: kq.loi_nguon_kpi || null };
 });
 
