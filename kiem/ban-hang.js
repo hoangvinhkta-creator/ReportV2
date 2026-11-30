@@ -25,6 +25,7 @@ const GOC = path.resolve(__dirname, '..');
     CHAY: { ten: 'Máy giặt', ton_sl: 3, gia_ton: 9e6, min_ncc: 8e6, min: 8e6 },             // bán chạy, thị trường dưới vốn — KHÔNG cắt lỗ
     LEN: { ten: 'Điều hoà', ton_sl: 2, gia_ton: 7e6, min_ncc: 7.4e6, min: 7.4e6, gia_chao: 7.2e6, co_b2b: true },
     GIATOT: { ten: 'Tivi', ton_sl: 0, min_ncc: 9e6, min: 9e6, gia_chao: 9.8e6, co_b2b: true },
+    BIEN: { ten: 'Lò vi sóng', ton_sl: 1, gia_ton: 2e6, min_ncc: 2e6, min: 2e6, gia_chao: 2.05e6, co_b2b: true },
   };
   const LS = { LEN: [['2026-10-01', 7e6, null], ['2026-11-25', 7.4e6, null]],
     GIATOT: [['2026-09-01', 10e6, null], ['2026-10-01', 10.2e6, null], ['2026-11-20', 9e6, null]] };
@@ -41,6 +42,7 @@ const GOC = path.resolve(__dirname, '..');
   ok('Min tăng 5,7% so 30 ngày trước → thị trường lên', theo.LEN.tin_hieu.includes('thi-truong-len'), true);
   ok('giá chào B2B thấp hơn Min NCC → đang để rơi lãi', theo.LEN.tin_hieu.includes('chao-thap-hon-thi-truong'), true);
   ok('giá chào cao hơn Min NCC → đang đắt hơn thị trường', theo.GIATOT.tin_hieu.includes('chao-cao-hon-thi-truong'), true);
+  ok('chào cao hơn Min NCC 2,5% (biên bình thường) → KHÔNG gắn cờ', theo.BIEN.tin_hieu.includes('chao-cao-hon-thi-truong'), false);
   ok('Min thấp hơn trung vị lịch sử ≥5% + bán 2 chiếc/60 ngày → cân nhắc nhập', theo.GIATOT.tin_hieu.includes('gia-tot-can-nhac-nhap'), true);
   const khongCau = B.phuongAnBan({ G: { ...KD.GIATOT } }, { G: LS.GIATOT }, [], [], '2026-11-29');
   ok('giá tốt mà KHÔNG có cầu → không gợi ý nhập', (khongCau.bang[0] || { tin_hieu: [] }).tin_hieu.includes('gia-tot-can-nhac-nhap'), false);
@@ -49,7 +51,7 @@ const GOC = path.resolve(__dirname, '..');
   ok('CHẠY: 3 + 4 trong 60 ngày (dòng trả lại không trừ vào tốc độ bán)', theo.CHAY.ban_sl_60, 7);
   ok('30 ngày chỉ có 4', theo.CHAY.ban_sl_30, 4);
   ok('bán Nội thành tách riêng', theo.CHAY.ban_noi_thanh_60, 3);
-  ok('tổng giá trị tồn', r.tong.gia_tri_ton, 10 * 8e6 + 3 * 9e6 + 2 * 7e6);
+  ok('tổng giá trị tồn', r.tong.gia_tri_ton, 10 * 8e6 + 3 * 9e6 + 2 * 7e6 + 2e6);
   let loi = null; try { B.phuongAnBan(null, {}, [], [], '2026-11-29'); } catch (e) { loi = e.message; }
   ok('thiếu dữ liệu kinh doanh → NỔ, không trả rỗng', /thiếu/.test(loi || ''), true);
 

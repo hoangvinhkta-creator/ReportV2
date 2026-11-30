@@ -32,6 +32,10 @@ export const NGUONG_BAN = {
   bien_dong_pt: 3,         // Min đổi ≥ 3% so với 30 ngày trước → lên/xuống giá
   gia_tot_pt: 5,           // Min hiện tại thấp hơn ≥ 5% so với trung vị lịch sử → giá tốt
   ban_co_cau: 2,           // bán ≥ 2 chiếc / 60 ngày, hoặc ≥ 3 chiếc mùa vụ năm trước → có cầu
+  /* Min NCC là giá NHÀ CUNG CẤP bán cho khách buôn — chào trên đó vài phần
+     trăm là biên bình thường. Đo thật 30/11/2026: ngưỡng 0% gắn cờ 198 mã,
+     tức gần như mọi mã có giá chào. Chỉ gắn khi đắt hơn rõ. */
+  chao_cao_pt: 3,
 };
 const TOP_TIN_HIEU = 20, TRAN_BANG = 300;
 
@@ -131,7 +135,7 @@ export function phuongAnBan(kinhDoanh, lichSu, bangs, bangMuaVu, den) {
       o.lo_neu_ban_theo_thi_truong = ton * (x.min_ncc - x.gia_ton);
     }
     if (laSo(o.bien_dong_30_pt) && o.bien_dong_30_pt >= N.bien_dong_pt && (ton > 0 || x.co_b2b)) co.push("thi-truong-len");
-    if (laSo(o.chao_vs_thi_truong_pt) && o.chao_vs_thi_truong_pt > 0) co.push("chao-cao-hon-thi-truong");
+    if (laSo(o.chao_vs_thi_truong_pt) && o.chao_vs_thi_truong_pt > N.chao_cao_pt) co.push("chao-cao-hon-thi-truong");
     if (laSo(o.chao_vs_thi_truong_pt) && o.chao_vs_thi_truong_pt < 0) co.push("chao-thap-hon-thi-truong");
     const coCau = ban60 >= N.ban_co_cau || o.ban_sl_mua_vu_nam_truoc >= N.ban_co_cau + 1;
     if (laSo(x.min_ncc) && laSo(o.min_trung_vi_ls) && o.so_moc_ls >= 2 && coCau
