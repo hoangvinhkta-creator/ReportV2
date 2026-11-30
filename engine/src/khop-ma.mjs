@@ -105,7 +105,7 @@ const chuanTu = (s) => String(s == null ? "" : s)
   .replace(/đ/g, "d").replace(/Đ/g, "D")
   .toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 
-const catTu = (s) => { const c = chuanTu(s); return c ? c.split(" ") : []; };
+export const catTu = (s) => { const c = chuanTu(s); return c ? c.split(" ") : []; };
 
 /** Ba khoản PHỤ PHÍ CỐ ĐỊNH trên sổ — không phải một mặt hàng bán ra, nên
  *  KHÔNG cần khớp mã bảng giá (chủ dự án chốt 12/09/2026). Giá vốn của
@@ -702,13 +702,28 @@ export function dienGiaNhap(bang, minNgay) {
            xoá mất lợi nhuận của CẢ ĐƠN chỉ vì một dòng đã về 0. */
         if (d.btl_thong_bao) { d.loi_nhuan = 0; continue; }
 
+        /* BÁN TRẢ LẠI không tìm được đơn gốc, hoặc không rõ tiền (luật
+           28/11/2026 — `btl.mjs`): KHÔNG tra giá của ngày trả. Giá ngày trả
+           không phải giá của chiếc máy đã bán, và đem nó trừ là nhả ra một
+           phần lãi không có thật. Để trống, vào màn Chờ duyệt. */
+        if (d.btl_can_gia_goc || d.btl_chua_ro_tien) {
+          const ly = d.btl_chua_ro_tien ? "btl-chua-ro-tien" : "btl-chua-ro-don-goc";
+          d.ly_do_chua_gia = ly;
+          chuaCoGia++; duGia = false;
+          theoLyDo[ly] = (theoLyDo[ly] || 0) + 1;
+          continue;
+        }
+
         if (!d.ma_bang_gia) {
           d.ly_do_chua_gia = "chua-co-ma";
           chuaCoGia++; duGia = false;
           theoLyDo["chua-co-ma"] = (theoLyDo["chua-co-ma"] || 0) + 1;
           continue;
         }
-        const k = khoa(d.ma_bang_gia, ng.ngay);
+        /* Dòng BTL ghép được đơn gốc: tra giá của NGÀY BÁN GỐC, để lợi nhuận
+           của nó ra đúng âm phần lãi đơn gốc (`btl.mjs`, luật 28/11/2026).
+           Đơn gốc cùng kỳ nên ngày ấy nằm trong khoảng `min-ngay` đã hỏi. */
+        const k = khoa(d.ma_bang_gia, d.btl_ngay_goc || ng.ngay);
         const g = gia.get(k);
         if (!g) {
           const ly = lyDo.get(k) || "NO_DATA";
@@ -742,14 +757,6 @@ export function dienGiaNhap(bang, minNgay) {
         if (d.noi_nhap && HANG_UU_TIEN.has(chuanNcc(d.noi_nhap))) nccDaThay.add(chuanNcc(d.noi_nhap));
         d.ly_do_chua_gia = null;
         coGia++;
-        if (d.btl_chua_ro_tien) {
-          /* Dòng trả lại mà không truy ra được số tiền khách đã trả. Áp công
-             thức chung ở đây cho ra `0 − giá vốn × (−1)` = một số DƯƠNG: một
-             lượt trả hàng làm TĂNG lãi. Để trống và báo thiếu. */
-          d.loi_nhuan = null;
-          duGia = false;
-          continue;
-        }
         d.loi_nhuan = lamTronDong(Number(d.tong_ban) - g.dong * (Number(d.so_luong) || 0));
         loiNhuanDon = lamTronDong(loiNhuanDon + d.loi_nhuan);
       }

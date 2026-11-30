@@ -153,12 +153,46 @@ Màn gán đã có sẵn bên Tracking và được dựng đúng cho việc nà
 chọn, không có lựa chọn thứ ba: một mã ĐÃ CÓ trên bảng giá, hoặc "bỏ qua".
 Cần mã mới thì thêm bên Bảng giá trước rồi quay lại chọn.
 
+**GỢI Ý trên màn Chờ duyệt — chủ dự án chốt 28/11/2026.** Máy được ĐỀ
+XUẤT mã (và hãng/ngành cho tên không có mã) cho những tên ĐANG nằm trong
+hàng chờ, để người chỉ còn bấm Duyệt. Gợi ý KHÔNG BAO GIỜ tự ghi: nó chỉ
+thành quyết định khi người bấm, và lượt bấm đi đúng đường gán tay
+(`/api/gan-ma`, `/api/phan-loai`). Nút "Duyệt hết" cũng là người bấm một
+lượt cho những gợi ý Engine gắn `chac` mà người đang nhìn thấy trên màn
+hình. Hai cách khớp TỰ ĐỘNG ở trên KHÔNG đổi một chữ. Gợi ý vẫn giữ kỷ
+luật biên từ — so TRỌN từ, không chuỗi con, không Levenshtein — và hãng/
+ngành chỉ chọn trong danh sách đóng của Tracking. Luật gợi ý nằm ở
+`engine/src/cho-duyet.mjs`.
+
 ## Nguồn dữ liệu giá
 
 Giá vốn theo ngày bán đọc từ Tracking qua `POST /api/min-ngay`, khoá đi ở
 header `X-Report-Key`. Bảng giá và nhãn thương hiệu đọc qua `GET /api/xuat/`.
 KHÔNG dựng bộ phân loại thương hiệu thứ hai — Tracking đã có danh sách
 đóng và khớp nguyên từ.
+
+**Giá dự phòng từ Sổ chi tiết mua hàng MISA — chủ dự án chốt 28/11/2026.**
+Hàng nào bán ra cũng đã nhập trên MISA trước, nên giá mua MISA được dùng
+CHỈ khi Tracking không có giá ngày bán (NO_DATA, OUT_OF_STOCK,
+SOURCE_UNAVAILABLE, hay dòng chưa có mã). Đơn giá = Giá trị nhập kho ÷ SL
+(sau chiết khấu); lấy lần mua gần nhất VÀO HOẶC TRƯỚC ngày bán, không có
+thì để trống. Khớp hàng mua ↔ hàng bán đúng hai cách: cùng khoá tên hàng,
+hoặc cùng mã bảng giá qua bộ khớp ở trên — không cách thứ ba. Dòng mang
+nhãn `nguon_gia: "misa-mua"`; sửa tay vẫn thắng. Luật ở
+`engine/src/so-mua.mjs`.
+Nhà cung cấp "SHOPEE ONLINE" KHÔNG phải một lần mua: đó là hàng đơn Shopee
+bị trả, kế toán nhập lại theo giá Shopee trả — bỏ khỏi nguồn giá mua (chủ
+dự án chốt 28/11/2026, danh sách đóng `NCC_KHONG_LA_GIA_MUA`, so nguyên tên).
+
+**Báo cáo phân tích 10h — chủ dự án chốt 28/11/2026.** Gắn cờ hai loại
+dòng: lợi nhuận < 0 (làm doanh số quy đổi âm), và tỉ suất lợi nhuận ≥ 1,3 ×
+hệ số quy đổi của chính dòng ấy (Nội thành 2%, gia dụng Nội thành 8%, Tín
+Phát 7,5%, line khác 5,5%). Luật ở `engine/src/phan-tich.mjs`; lời nhận xét
+của Claude Code chỉ đọc JSON của báo cáo, không tự tính con số nào.
+Sửa 29/11/2026: Shopee chỉ gắn cờ khi tỉ suất VƯỢT 20%; hàng trả lại không
+vào danh sách âm (bù trừ đơn gốc); dòng người tích "Đã xem" ẩn tới khi giá
+nhập hoặc doanh số của dòng đổi. Lịch báo cáo: sáng Chủ nhật (7 ngày tới hôm
+qua) và sáng thứ Ba, thứ Năm (từ ngày báo cáo gần nhất tới hôm qua).
 
 Nguồn hỏng thì BÁO LỖI, không bao giờ trả rỗng. Một sự cố mạng không được
 phép nói "không có đơn nào" thay người.

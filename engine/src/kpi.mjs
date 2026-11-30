@@ -468,6 +468,11 @@ export function dienDoanhSoQuyDoi(bang, bangKpi, ky, giaDung) {
            rồi cũng ăn hệ số thường — xem `BANG_KPI_HAT_GIONG`. */
         const hs = (gd && h.he_so_gia_dung_pt !== null) ? h.he_so_gia_dung_pt : h.he_so_pt;
         d.la_gia_dung = gd;
+        /* Hệ số đã áp cho dòng, ghi lại để báo cáo phân tích so TỈ SUẤT của
+           dòng với ĐÚNG mức kỳ vọng của nó (`phan-tich.mjs`, chốt 28/11/2026)
+           — không tự tra lại bảng KPI lần thứ hai, vì hai nơi tra là hai nơi
+           có thể lệch nhau (gia dụng Nội thành 8% chứ không phải 2%). */
+        d.he_so_pt = (laSoDuong(hs) && hs <= 100) ? hs : null;
         /* Ba lý do để null, và cả ba đều là "chưa biết", không phải "bằng 0":
            chưa có giá vốn nên chưa có lợi nhuận; line chưa khai hệ số; hệ số
            không dùng được. Hoá 0 ở đây là để một ô trống nói "line này không

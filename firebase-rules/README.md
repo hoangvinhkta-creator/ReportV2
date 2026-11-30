@@ -11,6 +11,14 @@ V2, đúng mức mở CLAUDE.md đã chốt:
 | `bc/imei/<imei>` | `false` | `false` |
 | `bc/dong/<kỳ>/<khoá dòng>` | `false` | `false` |
 | `bc/backup/<kỳ>/<mốc>` | `false` | `false` |
+| `bc/mua/<kỳ>` | `false` | `false` |
+| `bc/gia-mua/<khoá tên>` | `false` | `false` |
+
+**Hai nhánh `mua` / `gia-mua` thêm 28/11/2026** (Sổ chi tiết mua hàng MISA —
+giá nhập dự phòng). Giá mua của NCC là số nội bộ: đóng với mọi vai, chỉ
+Gateway chạm. Đường nạp chạy được ngay cả khi chưa dán hai nhánh này vào
+rules đang chạy (service account đi vòng qua rules) — khai tường minh vì cùng
+lý do với `dong`/`backup` bên dưới.
 
 **Hai nhánh cuối thêm ở P3** (chủ dự án chốt 11/09/2026), khi màn "Đơn hàng
 theo line" cần từng dòng hàng và nút "quay lại bản trước" cần bản lưu. Cả

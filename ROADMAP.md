@@ -26,6 +26,55 @@ P2/P3 (LINE, đối chiếu, bố cục) vẫn nằm nguyên bên dưới mục 
 trên đây chỉ tóm lại đúng trạng thái ĐANG ĐÚNG hôm nay, không phải nhật
 ký từng lượt.
 
+**LƯỢT 28/11/2026 (d) — LỊCH 9H/10H/12H + BÁO CÁO PHÂN TÍCH.** Chủ dự án
+chốt: (1) máy Mac nhập sổ bán + sổ mua lúc **9h00** (bỏ 18h00) rồi hiện hộp
+thoại Chờ duyệt; **10h00** dựng báo cáo phân tích (`GET /api/phan-tich`,
+`engine/src/phan-tich.mjs`) và cho Claude Code viết nhận xét (`POST
+/api/phan-tich/nhan-xet` → `bc/quyetdinh/phan-tich/<kỳ>/<ngày>`); **12h00**
+đẩy Google Sheet. Máy tắt lúc tới giờ thì lượt kế tiếp chạy bù theo thứ tự.
+(2) Cờ báo cáo: dòng lợi nhuận âm (ba loại: bán dưới giá nhập, quà 0đ, hàng
+trả lại; chiết khấu gộp đứng riêng) và tỉ suất ≥ 1,3 × hệ số của dòng.
+(3) Ô "Giá nhập khác" ở Chờ duyệt gõ theo NGHÌN đồng như cả app (gặp thật:
+gõ 13500 bị ghi 13.500 đ). (4) Tên đã "Bỏ qua" mà thiếu giá nay vào nhóm
+Giá nhập của Chờ duyệt. (5) "SHOPEE ONLINE" bị loại khỏi nguồn giá mua.
+
+**LƯỢT 28/11/2026 (c) — GIÁ MUA MISA + LUẬT BTL MỚI.** Chủ dự án chốt:
+(1) **Sổ chi tiết mua hàng** MISA là nguồn giá DỰ PHÒNG khi Tracking không
+có giá ngày bán — đơn giá sau chiết khấu, lần mua gần nhất vào/trước ngày
+bán, không có thì để trống (CLAUDE.md, "Nguồn dữ liệu giá";
+`engine/src/so-mua.mjs`). `POST /api/tai-so-mua` ghi `bc/mua/<kỳ>` (đè
+từng kỳ, luật phủ sóng như sổ bán) rồi dựng bản gọn `bc/gia-mua` (12 lần
+mua gần nhất mỗi tên hàng) — bảng đơn chỉ đọc bản gọn. Máy Mac nạp sổ mua
+cùng lượt 18h00. Đo tháng 11/2026 trước lượt này: 53 dòng có mã mà thiếu
+giá (NO_DATA 19, OUT_OF_STOCK 24, SOURCE_UNAVAILABLE 10).
+(2) **BTL**: ĐÈ luật 12/09/2026 "hai dòng về 0". Đơn gốc giữ nguyên ở ngày
+bán; dòng trả lại SL −1, doanh số −tiền, giá nhập tra theo NGÀY BÁN GỐC nên
+lợi nhuận = −(lãi đơn gốc). Không ghép được đơn gốc → doanh số vẫn trừ, lợi
+nhuận để trống, vào Chờ duyệt (gợi ý giá mua MISA gần nhất trước ngày trả).
+Dòng trả lại được xếp vào line của NGƯỜI BÁN GỐC (`ganNguoiBanGocBTL`) —
+giữ đúng cách quy người của luật cũ. Bảng "MỘT công thức cho mọi dòng" ở
+mục P5 bên dưới: dòng "BTL ghép được → 0" nay là "gốc dương, dòng trả âm
+đúng phần lãi gốc".
+
+---
+
+**LƯỢT 28/11/2026 (b) — MÀN CHỜ DUYỆT + GỢI Ý.** Chủ dự án chốt: (1) máy
+được GỢI Ý mã / hãng / ngành cho tên đang trong hàng chờ, nhưng không bao
+giờ tự ghi (CLAUDE.md, mục Khớp mã); (2) sau lượt nhập sổ 18h00, máy Mac
+hiện hộp thoại "Có N mục chờ duyệt" — một nút mở thẳng
+`reports.tinphatcrm.com/#cho-duyet`; (3) gồm cả duyệt lệch giá nhập CRM.
+`GET /api/cho-duyet?ky=` (chỉ đọc, dựng bằng đúng `dungBangDonHang` của tab
+[Tổng hợp]) → Engine `hangChoDuyet` (`engine/src/cho-duyet.mjs`) gom ba
+nhóm: gán mã (gom theo tên, gợi ý tối đa 3 mã, cờ `chac`), phân loại (tên đã
+"bỏ qua" mà thiếu hãng/ngành), giá nhập (dòng lệch CRM / sổ thiếu mà CRM có
+/ cả hai thiếu). Mỗi nút Duyệt đi đúng đường sửa tay đang có
+(`/api/gan-ma`, `/api/phan-loai`, `/api/sua-dong`); đường ghi MỚI duy nhất
+là `POST /api/cho-duyet/giu-gia` → `bc/quyetdinh/giu-gia/<kỳ>/<khoá dòng>`
+cho "Giữ giá sổ" (ẩn khi hai con số còn y như lúc bấm). Bộ kiểm:
+`kiem/cho-duyet.js`.
+
+---
+
 **LƯỢT 28/11/2026 — NHẬP SỔ TỰ ĐỘNG 18H00, ĐẨY SHEET CHẠY NGAY SAU ĐÓ.**
 Chủ dự án chốt: (1) máy Mac tự tải "Sổ chi tiết bán hàng" từ MISA (Xuất
 Excel dạng DỮ LIỆU — dạng mẫu in có đầu trang công ty, sai bố cục) và tải

@@ -1070,13 +1070,14 @@
       td.classList.add("oChuaRo");
       td.title = "Bán trả lại nhưng sổ không ghi số tiền (cả Doanh số bán lẫn Đơn giá "
         + "đều 0) — chưa trừ được đồng nào.";
-    } else if (d.btl_thong_bao) {
+    } else if (d.btl_trang_thai === "khop") {
+      /* Luật 28/11/2026: đơn gốc GIỮ NGUYÊN ở ngày bán, dòng trả lại trừ ở
+         ngày trả — trừ đúng doanh số và đúng phần lãi của đơn gốc. */
       td.title = d.la_btl
-        ? "Bán trả lại đơn " + (d.btl_doi_ct || "") + " của chính kỳ này. Doanh số của "
-          + "đơn ấy cũng đang trong bảng nên hai dòng triệt tiêu nhau — đây chỉ là "
-          + "dòng thông báo."
-        : "Đã bị trả lại ở chứng từ " + (d.btl_doi_ct || "") + " trong chính kỳ này, "
-          + "nên dòng này về 0 thay vì bị trừ hai lần.";
+        ? "Bán trả lại đơn " + (d.btl_doi_ct || "") + " (bán " + nhanNgayDay(d.btl_doi_ngay)
+          + "). Trừ doanh số ở ngày trả và trừ đúng phần lãi của đơn gốc."
+        : "Đơn này bị trả lại ở chứng từ " + (d.btl_doi_ct || "") + " (" + nhanNgayDay(d.btl_doi_ngay)
+          + "). Doanh số vẫn tính ở ngày bán; lượt trừ nằm ở dòng trả lại.";
     } else {
       td.title = "Bán trả lại: không tìm thấy đơn gốc trong kỳ này — nhiều khả năng đơn "
         + "ở tháng khác và doanh số đã tính ở tháng ấy, nên lượt trừ nằm ở đây.";
@@ -1099,8 +1100,17 @@
       /* Giá được MANG QUA từ một mốc trước là chuyện bình thường của hệ Min
          (chỉ ghi khi đổi), nhưng người đối chiếu tay cần biết con số này quan
          sát được ngày nào. */
-      if (d.ngay_gia) td.title = "Giá Min của Tracking, mốc quan sát " + nhanNgayDay(d.ngay_gia)
+      if (d.nguon_gia === "misa-mua") {
+        /* Giá dự phòng từ Sổ chi tiết mua hàng MISA (28/11/2026): Tracking
+           không có giá ngày bán nên Engine lấy lần mua gần nhất trước đó. */
+        td.title = "Giá mua trên MISA ngày " + nhanNgayDay(d.ngay_gia)
+          + (d.gia_mua_ncc ? " — " + d.gia_mua_ncc : "")
+          + ". Tracking không có giá ngày bán nên lấy lần mua gần nhất trước đó (sau chiết khấu).";
+      } else if (d.ngay_gia) td.title = "Giá Min của Tracking, mốc quan sát " + nhanNgayDay(d.ngay_gia)
         + (d.trang_thai_ngay_gia === "PROVISIONAL" ? " — ngày chưa chốt, giá còn có thể đổi" : "");
+      if (d.la_btl && d.btl_ngay_goc) td.title = (td.title ? td.title + " " : "")
+        + "Hàng trả lại: giá nhập lấy theo ngày bán gốc " + nhanNgayDay(d.btl_ngay_goc)
+        + " để trừ đúng phần lãi của đơn gốc.";
       return td;
     }
     /* ĐÃ phân loại mà vẫn chưa có giá vốn thì bôi ĐỎ, không để mờ (chủ dự án
@@ -1134,6 +1144,8 @@
        Thiếu nó ở đây thì màn hình hiện nguyên chữ `OUT_OF_STOCK`. */
     OUT_OF_STOCK: "hôm đó mã này hết hàng ở mọi nguồn nên không có giá vốn.",
     INVALID_PRODUCT_CODE: "mã hàng không hợp lệ với hệ giá của Tracking.",
+    "btl-chua-ro-don-goc": "hàng trả lại nhưng không tìm thấy đơn gốc trong tháng — cần giá nhập của đơn gốc (màn Chờ duyệt).",
+    "btl-chua-ro-tien": "hàng trả lại nhưng sổ không ghi số tiền trả lại.",
   };
 
   /* Cùng bốn lý do, nhưng viết NGẮN để ghép sau "N dòng …" trên băng tổng.
@@ -1146,6 +1158,8 @@
     NO_DATA: "chưa có mốc giá nào tính tới ngày bán",
     OUT_OF_STOCK: "hết hàng ở mọi nguồn hôm bán",
     INVALID_PRODUCT_CODE: "mã không hợp lệ với hệ giá Tracking",
+    "btl-chua-ro-don-goc": "hàng trả lại chưa rõ đơn gốc",
+    "btl-chua-ro-tien": "hàng trả lại chưa rõ tiền",
   };
 
   const LY_DO_MA = {
@@ -1770,8 +1784,8 @@
   /* ================= Dải đẩy sang Google Sheet (13/09/2026) =================
    *
    * Chủ dự án chốt: mỗi tháng tạo một Sheet mới cho từng nhân viên, dán link
-   * vào đây một lần, rồi app tự ghi sang mỗi ngày — ngay sau lượt nhập sổ
-   * tự động 18h00 (máy tắt thì 9h00 sáng hôm sau).
+   * vào đây một lần, rồi app tự ghi sang mỗi ngày — lượt tự động 12h00 trên
+   * máy Mac (sau lượt nhập sổ 9h00 và giờ duyệt buổi sáng; chốt 28/11/2026).
    *
    * LUẬT SỐ 1: ô này chỉ NHẬN một chuỗi và GỬI nó đi. Không một ô nào của
    * bảng được dựng ở đây — Engine dựng toàn bộ ma trận
@@ -1822,7 +1836,7 @@
     nut.type = "button";
     nut.disabled = !(cai && cai.link);
     nut.title = cai && cai.link
-      ? "Ghi ngay bộ số đang xem sang Sheet. Lượt tự động chạy ngay sau lượt nhập sổ 18h00 mỗi ngày."
+      ? "Ghi ngay bộ số đang xem sang Sheet. Lượt tự động chạy lúc 12h00 mỗi ngày, sau lượt nhập sổ 9h00."
       : "Dán link ở ô bên trái trước đã.";
     nut.addEventListener("click", () => dayNgay(dai, nut));
     dai.appendChild(nut);
@@ -3544,6 +3558,9 @@
      `window.SucKhoe` đã có từ P2(b). */
   window.DonHang = {
     canhLaiBieuDo: function () { baoBieuDo(); },
+    /* Màn Chờ duyệt gọi khi quay về sau khi đã duyệt (28/11/2026): bảng đang
+       mở mang số của TRƯỚC lượt duyệt. Tải lặng lẽ, giữ tab và vị trí cuộn. */
+    taiLai: function () { if (trangThai.ky) taiKy({ imLang: true }); },
   };
 
   /* Màn này GIỜ LÀ TRANG CHỦ (chủ dự án chốt 11/09/2026: bỏ lưới thẻ, đăng

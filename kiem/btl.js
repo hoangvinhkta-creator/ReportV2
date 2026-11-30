@@ -2,9 +2,11 @@
  *
  * Năm thứ bộ này canh, xếp theo mức đắt nếu hỏng:
  *
- *  A. TRỪ HAI LẦN. Đơn gốc nằm ngay trong kỳ đang xem thì doanh số của nó
- *     đã có trong bảng; trừ thêm lượt trả lại nữa là trừ đúng hai lần. Cả
- *     hai dòng phải về 0 — "coi như 2 dòng thông báo" (chủ dự án chốt).
+ *  A. TRỪ SAI CHỖ. Luật 28/11/2026: đơn gốc GIỮ NGUYÊN ở ngày bán (nó đã
+ *     được tính rồi), dòng trả lại trừ ở ngày trả — doanh số −tiền, lợi
+ *     nhuận = −(lãi của đơn gốc), giá nhập tra theo NGÀY BÁN GỐC chứ không
+ *     theo ngày trả. Cả kỳ vẫn chỉ trừ ĐÚNG MỘT lần. (Luật cũ 12/09/2026 —
+ *     "hai dòng về 0" — đã thay.)
  *
  *  B. KHÔNG TRỪ LẦN NÀO. Đơn gốc ở tháng khác thì doanh số đã tính ở tháng
  *     ấy, và lượt này là lần trừ DUY NHẤT. Bỏ qua là một lượt trả hàng không
@@ -29,6 +31,7 @@ const GOC = path.resolve(__dirname, '..');
   const B = await import('file://' + path.join(GOC, 'engine/src/btl.mjs'));
   const D = await import('file://' + path.join(GOC, 'engine/src/dong-hang.mjs'));
   const S = await import('file://' + path.join(GOC, 'engine/src/sua-tay.mjs'));
+  const K = await import('file://' + path.join(GOC, 'engine/src/khop-ma.mjs'));
 
   const BANG_LINE = { thu_tu: ['Nội thành', 'Ngoại thành'],
     cua_ten: { 'Đức Hiệp': 'Nội thành', 'Minh Tâm': 'Ngoại thành' } };
@@ -58,8 +61,9 @@ const GOC = path.resolve(__dirname, '..');
   };
   /** Dựng bảng đúng thứ tự thật của Engine: dựng → BTL → (giá vốn) → sửa tay. */
   const ve = (k, line) => {
-    const b = D.dungBangDon(k.dong, k.khach, BANG_LINE, line || null);
-    B.apDungBTL(b, B.ghepBTL(k.dong, k.khach));
+    const ghep = B.ghepBTL(k.dong, k.khach);
+    const b = D.dungBangDon(B.ganNguoiBanGocBTL(k.dong, ghep), k.khach, BANG_LINE, line || null);
+    B.apDungBTL(b, ghep);
     return b;
   };
   const timTheoCt = (b, ct) => moiDong(b).filter((d) => String(d.khoa || '').startsWith(ct + '|'));
@@ -80,7 +84,7 @@ const GOC = path.resolve(__dirname, '..');
 
   /* ─────────── 2. Ghép được — hai dòng thông báo ─────────── */
 
-  console.log('\n2) Đơn gốc NẰM TRONG kỳ — cả hai dòng về 0');
+  console.log('\n2) Đơn gốc NẰM TRONG kỳ — gốc GIỮ NGUYÊN, dòng trả lại trừ đúng lãi gốc (28/11/2026)');
   {
     const k = ky([
       { ngay: '2026-09-02', ct: 'BH1', ten: 'Tivi TCL 65C6K', dg: 9000000, ds: 9000000,
@@ -92,21 +96,50 @@ const GOC = path.resolve(__dirname, '..');
     const goc = timTheoCt(b, 'BH1')[0];
     const tra = timTheoCt(b, 'BTL1')[0];
 
-    ok('dòng gốc về số lượng 0', goc.so_luong, 0);
-    ok('dòng gốc về tiền 0', goc.tong_ban, 0);
-    ok('dòng trả lại về số lượng 0', tra.so_luong, 0);
-    ok('dòng trả lại về tiền 0', tra.tong_ban, 0);
-    ok('cả hai được đánh dấu là cặp thông báo', [goc.btl_thong_bao, tra.btl_thong_bao], [true, true]);
+    ok('dòng gốc GIỮ số lượng (đã tính ở ngày bán)', goc.so_luong, 1);
+    ok('dòng gốc GIỮ tiền', goc.tong_ban, 9000000);
+    ok('dòng trả lại SL −1', tra.so_luong, -1);
+    ok('dòng trả lại trừ đúng tiền khách được trả', tra.tong_ban, -9000000);
+    ok('dòng trả lại nhớ NGÀY BÁN GỐC để tra giá nhập', tra.btl_ngay_goc, '2026-09-02');
+    ok('không còn cặp "thông báo" về 0', [goc.btl_thong_bao, tra.btl_thong_bao], [undefined, undefined]);
     ok('dòng gốc trỏ sang chứng từ trả lại', goc.btl_doi_ct, 'BTL1');
     ok('dòng trả lại trỏ về chứng từ gốc', tra.btl_doi_ct, 'BH1');
     ok('chỉ dòng BTL mang cờ la_btl', [goc.la_btl, tra.la_btl], [false, true]);
     ok('bản kê đếm đúng một cặp', b.tom_tat_btl.khop, 1);
 
-    /* A — TRỪ HAI LẦN. Đơn gốc 9 triệu nằm ngay trong kỳ; sau lượt trả,
-       doanh số của cả kỳ phải về 0, không phải −9 triệu. */
     S.apDungSuaTay(b, {});
-    ok('doanh số cả kỳ về 0, KHÔNG trừ hai lần', b.tom_tat.doanh_so, 0);
-    ok('lợi nhuận hai dòng là 0 chẵn', [goc.loi_nhuan, tra.loi_nhuan], [0, 0]);
+    ok('doanh số cả kỳ: +9tr rồi −9tr = 0, KHÔNG trừ hai lần', b.tom_tat.doanh_so, 0);
+
+    /* Giá nhập tra theo NGÀY BÁN GỐC: ngày 02/09 giá 7tr, ngày trả 09/09 giá
+       8tr. Dùng giá ngày trả là nhả ra 1tr lãi không có thật. */
+    goc.ma_bang_gia = 'TCL65C6K'; tra.ma_bang_gia = 'TCL65C6K';
+    K.dienGiaNhap(b, { currency_unit: 'VND_THOUSAND', records: [
+      { product_code: 'TCL65C6K', effective_date: '2026-09-02', min_price: 7000, min_sources: [] },
+      { product_code: 'TCL65C6K', effective_date: '2026-09-09', min_price: 8000, min_sources: [] },
+    ], errors: [] });
+    ok('dòng trả lại lấy giá nhập NGÀY BÁN GỐC (7tr), không phải ngày trả (8tr)', tra.gia_nhap, 7000000);
+    S.apDungSuaTay(b, {});
+    ok('lợi nhuận: gốc +2tr, dòng trả −2tr — nhả đúng phần lãi gốc', [goc.loi_nhuan, tra.loi_nhuan], [2000000, -2000000]);
+    ok('lượt trả hàng KHÔNG bị bôi đỏ như dòng lỗ', tra.la_lo, false);
+  }
+
+  console.log('\n2b) Không ghép được đơn gốc — KHÔNG tra giá ngày trả, chờ duyệt');
+  {
+    const b = ve(ky([
+      { ngay: '2026-09-09', ct: 'BTL9', ten: 'Tivi TCL 65C6K', dg: 9000000, ds: 0,
+        khach: 'Anh Lạ', dt: '0911222333' },
+    ]));
+    const tra = timTheoCt(b, 'BTL9')[0];
+    tra.ma_bang_gia = 'TCL65C6K';
+    ok('đánh dấu cần giá nhập của đơn gốc', tra.btl_can_gia_goc, true);
+    K.dienGiaNhap(b, { currency_unit: 'VND_THOUSAND', records: [
+      { product_code: 'TCL65C6K', effective_date: '2026-09-09', min_price: 8000, min_sources: [] },
+    ], errors: [] });
+    ok('KHÔNG lấy giá ngày trả', tra.gia_nhap ?? null, null);
+    ok('lý do nói rõ', tra.ly_do_chua_gia, 'btl-chua-ro-don-goc');
+    S.apDungSuaTay(b, {});
+    ok('doanh số vẫn trừ', b.tom_tat.doanh_so, -9000000);
+    ok('lợi nhuận để trống, không bịa', tra.loi_nhuan, null);
   }
 
   /* ─────────── 3. Không ghép được — trừ đúng một lần ─────────── */
@@ -280,13 +313,18 @@ const GOC = path.resolve(__dirname, '..');
     /* E — HAI TAB HAI CON SỐ. Mở tab "Ngoại thành" thì đơn gốc không có mặt
        trong bảng, nhưng phép ghép vẫn phải thấy nó — nếu không, dòng BTL
        thành một khoản trừ 9 triệu chỉ tồn tại ở đúng tab ấy. */
+    /* E — HAI TAB HAI CON SỐ, và TRỪ ĐÚNG NGƯỜI. Chứng từ trả mang tên Minh
+       Tâm (Ngoại thành) nhưng đơn gốc là của Đức Hiệp (Nội thành): lượt trừ
+       phải nằm ở line người bán gốc — luật cũ "hai dòng về 0" vốn trừ đúng
+       vào người ấy, luật 28/11/2026 giữ nguyên cách quy người. */
     const tabNgoai = ve(k, 'Ngoại thành');
-    const tra = timTheoCt(tabNgoai, 'BTL1')[0];
-    ok('tab chỉ có dòng BTL vẫn biết là đã ghép', tra.btl_trang_thai, 'khop');
-    ok('  · nên KHÔNG trừ lần nữa', tra.tong_ban, 0);
-
+    ok('tab của người làm chứng từ trả KHÔNG gánh lượt trừ', timTheoCt(tabNgoai, 'BTL1').length, 0);
     const tabNoi = ve(k, 'Nội thành');
-    ok('tab bên kia thấy dòng gốc đã bị triệt tiêu', timTheoCt(tabNoi, 'BH1')[0].so_luong, 0);
+    const tra = timTheoCt(tabNoi, 'BTL1')[0];
+    ok('dòng trả lại nằm ở line người bán gốc', !!tra, true);
+    ok('  · vẫn biết là đã ghép', tra && tra.btl_trang_thai, 'khop');
+    ok('  · trừ đúng tiền', tra && tra.tong_ban, -9000000);
+    ok('dòng gốc GIỮ NGUYÊN', timTheoCt(tabNoi, 'BH1')[0].so_luong, 1);
 
     const tong = ve(k, null);
     ok('tab Tổng hợp ra cùng một kết quả', tong.tom_tat_btl.khop, 1);

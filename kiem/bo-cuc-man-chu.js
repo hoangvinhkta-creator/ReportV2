@@ -354,10 +354,10 @@ console.log('\n9) Sửa tại chỗ — tự lưu khi rời dòng, không chớp
 
      Đếm bằng con số tuyệt đối chứ không "≥ 3": một lượt sửa tại chỗ mới mà
      quên `imLang` sẽ làm bài này đỏ, và đó đúng là lúc cần biết. */
-  ok('  · và MƯỜI lượt vẽ lại êm (gán mã · 4 lượt KPI của P5 · ngày công của '
-     + 'P6 · 1 lượt dự phòng trong apBangMoi · 2 lượt của dải đẩy Sheet) đều '
-     + 'gọi nó với tuỳ chọn ấy',
-     (JS.match(/taiKy\(\{\s*imLang:\s*true\s*\}\)/g) || []).length, 10);
+  ok('  · và MƯỜI MỘT lượt vẽ lại êm (gán mã · 4 lượt KPI của P5 · ngày công của '
+     + 'P6 · 1 lượt dự phòng trong apBangMoi · 2 lượt của dải đẩy Sheet · 1 lượt '
+     + 'khi quay về từ màn Chờ duyệt) đều gọi nó với tuỳ chọn ấy',
+     (JS.match(/taiKy\(\{\s*imLang:\s*true\s*\}\)/g) || []).length, 11);
 
   /* ── Đường NHANH của sửa/xoá một dòng (chủ dự án chốt 12/09/2026: "hiển
      thị kết quả ngay lập tức thay vì phải đợi") ──
@@ -454,8 +454,9 @@ console.log('\n10b) Bảng dịch lý do — vẫn phải phủ đủ, chúng c�
     const khoi = cat(JS, new RegExp('const ' + ten + ' = \\{[\\s\\S]*?\\n  \\};'));
     return [...khoi.matchAll(/^\s*"?([A-Za-z_-]+)"?\s*:/gm)].map((m) => m[1]).sort();
   };
+  /* Cộng hai lý do nội bộ của BTL (luật 28/11/2026, `btl.mjs`). */
   const DU = ['INVALID_PRODUCT_CODE', 'NO_DATA', 'OUT_OF_STOCK',
-    'SOURCE_UNAVAILABLE', 'chua-co-ma'];
+    'SOURCE_UNAVAILABLE', 'btl-chua-ro-don-goc', 'btl-chua-ro-tien', 'chua-co-ma'];
   ok('bảng dịch cho tooltip phủ đủ mọi lý do', doc2('LY_DO_GIA'), DU);
   ok('bảng dịch NGẮN cho băng tổng cũng vậy', doc2('LY_DO_GIA_NGAN'), DU);
   /* Hai bản chứ không một, có chủ đích: bản tooltip là một câu đứng sau

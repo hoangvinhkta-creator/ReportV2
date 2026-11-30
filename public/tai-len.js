@@ -416,6 +416,55 @@
     }
   }
 
+  /* ---- Sổ chi tiết mua hàng (28/11/2026) ----
+     Cùng lối sổ bán: đọc ra ma trận ô, gửi nguyên lên, vẽ lại kết quả máy chủ
+     trả. Không một luật nào về sổ mua ở đây (LUẬT SỐ 1). */
+  let dangChayMua = false;
+  async function taiLenMua() {
+    if (dangChayMua) return;
+    const oFile = $("oFileMua");
+    const f = oFile.files && oFile.files[0];
+    const loi = $("loiTaiMua"), trangThai = $("trangThaiTaiMua"), kq = $("kqTaiMua");
+    loi.textContent = ""; kq.innerHTML = "";
+    if (!f) { loi.textContent = "Chọn một file .xlsx trước đã."; return; }
+    if (!/\.xlsx$/i.test(f.name)) { loi.textContent = "Chỉ nhận file .xlsx xuất từ MISA."; return; }
+    dangChayMua = true;
+    $("nutTaiMua").disabled = true;
+    try {
+      trangThai.textContent = "Đang đọc file…";
+      const doc = await window.DocXlsx.docBangTuXlsx(new Uint8Array(await f.arrayBuffer()));
+      trangThai.textContent = "Đang gửi lên (" + doc.bang.length + " hàng)…";
+      const r = await goi("/api/tai-so-mua", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ten_file: f.name, bang: doc.bang }),
+      });
+      trangThai.textContent = "";
+      const h = el("div", "khoiKq " + (r.ghi ? "khoiXong" : "khoiTuChoi"));
+      h.appendChild(el("h3", null, r.ghi ? "Đã ghi sổ mua hàng" : "KHÔNG ghi gì cả"));
+      if (!r.ghi) {
+        h.appendChild(el("p", null, r.cau || "Lượt tải bị từ chối."));
+      } else {
+        h.appendChild(el("p", null, soNguyen(r.tom_tat.so_dong) + " dòng mua · "
+          + soNguyen(r.so_ten_gon || 0) + " mặt hàng có giá mua"));
+        const ul = el("ul", "dsCanhBao");
+        for (const k of r.ky) {
+          ul.appendChild(el("li", null, nhanKy(k.ky) + (k.la_ky_moi ? " — kỳ mới" : " — đã ghi đè")
+            + ": " + nhanNgay(k.tu) + " → " + nhanNgay(k.den) + ", " + soNguyen(k.so_dong) + " dòng"));
+        }
+        h.appendChild(ul);
+        if (r.cau_loi_gon) h.appendChild(el("p", "canhBaoDam", "⚠ " + r.cau_loi_gon));
+      }
+      kq.appendChild(h);
+    } catch (e) {
+      trangThai.textContent = "";
+      loi.textContent = e.message;
+    } finally {
+      dangChayMua = false;
+      $("nutTaiMua").disabled = false;
+    }
+  }
+
   function moMan() {
     $("manChu").hidden = true;
     $("manTaiLen").hidden = false;
@@ -438,5 +487,7 @@
     if (quay) quay.addEventListener("click", dongMan);
     const nut = $("nutTaiLen");
     if (nut) nut.addEventListener("click", taiLen);
+    const nutMua = $("nutTaiMua");
+    if (nutMua) nutMua.addEventListener("click", taiLenMua);
   });
 })();
