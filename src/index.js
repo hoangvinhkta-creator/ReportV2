@@ -2927,8 +2927,12 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
   let nhan_xet = null, loi_nhan_xet = null;
   if (!nx.ok) loi_nhan_xet = chiTietLoi(nx);
   else if (nx.val && typeof nx.val === "object") {
-    const ngay = Object.keys(nx.val).sort().pop();
-    if (ngay) nhan_xet = { ngay, ...nx.val[ngay] };
+    /* Bản mới nhất theo lúc ghi (khoá "ngày_loại" không xếp đúng thứ tự
+       thời gian khi cùng ngày có hai loại). */
+    const ds = Object.entries(nx.val).filter(([, x]) => x && typeof x === "object");
+    ds.sort((a, b) => (a[0].slice(0, 10) !== b[0].slice(0, 10) ? (a[0] < b[0] ? -1 : 1) : (Number(a[1].luc) || 0) - (Number(b[1].luc) || 0)));
+    const cuoi = ds.pop();
+    if (cuoi) { const { so_lieu: _s, ...x } = cuoi[1]; nhan_xet = { ngay: cuoi[0].slice(0, 10), khoa: cuoi[0], ...x }; }
   }
   /* Không truyền kỳ báo cáo → dùng đúng kỳ của lần báo cáo gần nhất, để màn
      hình mở ra là thấy đúng báo cáo hộp thoại 10h vừa nói tới. */
@@ -2938,17 +2942,33 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
   if (laNgayISO(tu) !== laNgayISO(den) || (laNgayISO(tu) && (tu > den || Date.parse(den) - Date.parse(tu) > 40 * 86400000)))
     throw new LoiXacThuc(400, "ky-bao-cao-khong-hop-le");
 
-  /* Kỳ báo cáo vắt qua tháng trước (báo cáo tuần đầu tháng): dựng thêm bảng
-     tháng trước, chỉ để cộng những ngày trong kỳ. */
+  /* KỲ TRƯỚC để so (chủ dự án chốt 30/11/2026). Truyền thì dùng (báo cáo
+     tháng truyền trọn tháng liền trước); không truyền thì lấy cùng số ngày,
+     liền trước `tu`. Đây là phép LỊCH, cùng loại với kỳ mặc định ở trên. */
+  let tuTruoc = q.get("tu_truoc"), denTruoc = q.get("den_truoc");
+  if (laNgayISO(tu) && !(laNgayISO(tuTruoc) && laNgayISO(denTruoc))) {
+    const dai = Date.parse(den) - Date.parse(tu);
+    denTruoc = new Date(Date.parse(tu) - 86400000).toISOString().slice(0, 10);
+    tuTruoc = new Date(Date.parse(denTruoc) - dai).toISOString().slice(0, 10);
+  }
+  if (!laNgayISO(tu)) { tuTruoc = null; denTruoc = null; }
+  if (tuTruoc && (tuTruoc > denTruoc || Date.parse(den) - Date.parse(tuTruoc) > 75 * 86400000))
+    throw new LoiXacThuc(400, "ky-truoc-khong-hop-le");
+
+  /* Kỳ báo cáo (hay kỳ trước của nó) vắt qua tháng trước: dựng thêm bảng các
+     tháng ấy, chỉ để cộng những ngày nằm trong kỳ. Tối đa hai tháng. */
   const bang_them = [];
-  if (laNgayISO(tu) && tu.slice(0, 7) < ky) {
-    const kt = await dungBangDonHang(env, tu.slice(0, 7), null, rid);
+  const thangThem = new Set();
+  for (const ngay of [tu, tuTruoc, denTruoc]) if (laNgayISO(ngay) && ngay.slice(0, 7) < ky) thangThem.add(ngay.slice(0, 7));
+  for (const kyThem of [...thangThem].sort().slice(-2)) {
+    const kt = await dungBangDonHang(env, kyThem, null, rid);
     bang_them.push(kt.bang);
   }
   let pt;
   try {
     pt = await env.REPORT_ENGINE.phanTich(kq.bang, { ky, hom_nay: homNay, cho_duyet: ra.dem,
-      da_kiem: dk.val || {}, tu: laNgayISO(tu) ? tu : null, den: laNgayISO(den) ? den : null, bang_them });
+      da_kiem: dk.val || {}, tu: laNgayISO(tu) ? tu : null, den: laNgayISO(den) ? den : null, bang_them,
+      tu_truoc: tuTruoc, den_truoc: denTruoc });
   } catch (e) {
     throw new LoiXacThuc(503, "engine-loi-phan-tich:" + (e && e.message));
   }
@@ -2998,12 +3018,61 @@ const datNhanXet = boc("quantri", async ({ nguoi, request, env, rid }) => {
   if (noi.length > 30000) throw new LoiXacThuc(400, "noi-dung-qua-dai");
   const may = typeof than.may === "string" ? than.may.slice(0, 40) : null;
   const kyBc = laNgayISO(than.tu) && laNgayISO(than.den) ? { tu: than.tu, den: than.den } : {};
-  const loai = typeof than.loai === "string" ? than.loai.slice(0, 40) : null;
-  const r = await ghiDb(DUONG_NHAN_XET + "/" + ky + "/" + ngay,
-    { noi_dung: noi, may, loai, ...kyBc, boi: nguoi.email || nguoi.uid, luc: { ".sv": "timestamp" } }, env);
+  const loai = typeof than.loai === "string" && /^[a-z-]{1,20}$/.test(than.loai) ? than.loai : null;
+  /* Số liệu chụp lúc làm báo cáo (30/11/2026): báo cáo cũ phải đọc lại được
+     với ĐÚNG con số nó đã nói tới, dù sổ đã nhập lại, giá đã sửa sau đó. */
+  let so_lieu = null;
+  if (than.so_lieu && typeof than.so_lieu === "object") {
+    const chu = JSON.stringify(than.so_lieu);
+    if (chu.length > 80000) throw new LoiXacThuc(400, "so-lieu-qua-lon");
+    so_lieu = than.so_lieu;
+  }
+  /* Khoá = ngày + loại: hai báo cáo cùng ngày (báo cáo tháng ngày mùng 3 trùng
+     thứ Ba) không đè nhau. Bản cũ chỉ có ngày — vẫn đọc được. */
+  const khoa = ngay + (loai ? "_" + loai : "");
+  const r = await ghiDb(DUONG_NHAN_XET + "/" + ky + "/" + khoa,
+    { noi_dung: noi, may, loai, ...kyBc, so_lieu, boi: nguoi.email || nguoi.uid, luc: { ".sv": "timestamp" } }, env);
   if (!r.ok) throw new LoiXacThuc(503, "khong-ghi-duoc-nhan-xet:" + chiTietLoi(r));
   nhatKy({ rid, uid: nguoi.uid, duong: "/api/phan-tich/nhan-xet", ky, ngay, dai: noi.length });
-  return { ghi: true, ky, ngay };
+  return { ghi: true, ky, ngay, khoa };
+});
+
+/* GET /api/phan-tich/lich-su — danh sách MỌI báo cáo đã làm (chủ dự án chốt
+ * 30/11/2026: "chỉ xem được báo cáo mới nhất, không tra cứu được báo cáo cũ").
+ * Mặc định không kèm nội dung; `?day_du=1&so=N&loai=X` trả N bản gần nhất kèm
+ * nội dung và số liệu — lượt 10h đưa chúng cho AI để nối kỳ này với kỳ trước. */
+const layLichSuPhanTich = boc(true, async ({ request, env }) => {
+  const q = new URL(request.url).searchParams;
+  const r = await docDb(DUONG_NHAN_XET, env);
+  if (!r.ok) throw new LoiXacThuc(503, "khong-doc-duoc-lich-su:" + chiTietLoi(r));
+  const ds = [];
+  for (const [ky, theoKhoa] of Object.entries(r.val || {})) {
+    if (!theoKhoa || typeof theoKhoa !== "object") continue;
+    for (const [khoa, x] of Object.entries(theoKhoa)) {
+      if (!x || typeof x !== "object") continue;
+      const kb = x.so_lieu && x.so_lieu.ky_bao_cao;
+      ds.push({ ky, khoa, ngay: khoa.slice(0, 10), loai: x.loai || null, tu: x.tu || null, den: x.den || null,
+        may: x.may || null, luc: x.luc || null,
+        doanh_so: kb && kb.tong ? kb.tong.doanh_so : null, loi_nhuan: kb && kb.tong ? kb.tong.loi_nhuan : null,
+        ...(q.get("day_du") === "1" ? { noi_dung: x.noi_dung || "", so_lieu: x.so_lieu || null } : {}) });
+    }
+  }
+  ds.sort((a, b) => (a.ngay !== b.ngay ? (a.ngay < b.ngay ? 1 : -1) : String(b.luc || 0).localeCompare(String(a.luc || 0))));
+  const loai = q.get("loai");
+  const loc = loai ? ds.filter((x) => x.loai === loai) : ds;
+  const so = Math.min(200, Math.max(1, Number(q.get("so")) || 200));
+  return { bao_cao: loc.slice(0, so), tong: loc.length };
+});
+
+/* GET /api/phan-tich/bao-cao?ky=&khoa= — một báo cáo cũ, đủ nội dung và số. */
+const layMotBaoCao = boc(true, async ({ request, env }) => {
+  const q = new URL(request.url).searchParams;
+  const ky = q.get("ky"), khoa = q.get("khoa") || "";
+  if (!laKy(ky) || !/^\d{4}-\d{2}-\d{2}(_[a-z-]{1,20})?$/.test(khoa)) throw new LoiXacThuc(400, "khoa-khong-hop-le");
+  const r = await docDb(DUONG_NHAN_XET + "/" + ky + "/" + khoa, env);
+  if (!r.ok) throw new LoiXacThuc(503, "khong-doc-duoc-bao-cao:" + chiTietLoi(r));
+  if (!r.val) throw new LoiXacThuc(404, "khong-co-bao-cao");
+  return { ky, khoa, ...r.val };
 });
 
 const API_ROUTES = new Map([
@@ -3035,6 +3104,8 @@ const API_ROUTES = new Map([
   ["GET /api/phan-tich", layPhanTich],
   ["POST /api/phan-tich/nhan-xet", datNhanXet],
   ["POST /api/phan-tich/da-kiem", datDaKiem],
+  ["GET /api/phan-tich/lich-su", layLichSuPhanTich],
+  ["GET /api/phan-tich/bao-cao", layMotBaoCao],
   ["GET /api/co-cau", layCoCau],
   ["GET /api/bao-hanh", layBaoHanh],
   ["POST /api/kich-hoat", datKichHoat],

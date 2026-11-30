@@ -177,6 +177,16 @@ const GOC = path.resolve(__dirname, '..');
     ok('chỉ cộng ngày trong kỳ (31/10 + 26/11)', k.so_ngay_co_don, 2);
     ok('doanh số kỳ', k.tong.doanh_so, 1000000 + 230000000 + 199000000);
     ok('không có tu/den → không có kỳ', kq.ky_bao_cao, null);
+
+    /* Chốt 30/11/2026: báo cáo mới nối với kỳ trước. */
+    const r2 = P.phanTich(JSON.parse(JSON.stringify(bang)),
+      { tu: '2026-11-27', den: '2026-11-27', tu_truoc: '2026-11-26', den_truoc: '2026-11-26' });
+    const k2 = r2.ky_bao_cao;
+    ok('kỳ trước tính bằng cùng phép cộng', k2.ky_truoc.tong.doanh_so, 429000000);
+    ok('so với kỳ trước (%)', k2.so_voi_truoc.doanh_so_pt, Math.round((k2.tong.doanh_so - 429000000) * 10000 / 429000000) / 100);
+    ok('line mang doanh số kỳ trước (line không bán kỳ trước → null)',
+       k2.theo_line.find((x) => x.line === 'Tân Á').doanh_so_truoc, null);
+    ok('không truyền kỳ trước → ky_truoc null', P.phanTich(JSON.parse(JSON.stringify(bang)), { tu: '2026-11-27', den: '2026-11-27' }).ky_bao_cao.ky_truoc, null);
   }
 
   console.log('\nF) Không rò dữ liệu khách — JSON này đi sang AI');
@@ -201,6 +211,9 @@ const GOC = path.resolve(__dirname, '..');
     ok('Engine cũ chưa có cửa → mã lỗi riêng (bẫy số 4)', /engine-chua-co-phan-tich/.test(doc1), true);
     ok('ghi nhận xét CHỈ Quản trị', /const datNhanXet = boc\("quantri"/.test(GW), true);
     ok('nhận xét nằm dưới bc/quyetdinh (rules đã live)', /const DUONG_NHAN_XET = "bc\/quyetdinh\/phan-tich"/.test(GW), true);
+    ok('có GET lịch sử báo cáo', /\["GET \/api\/phan-tich\/lich-su", layLichSuPhanTich\]/.test(GW), true);
+    ok('có GET một báo cáo cũ', /\["GET \/api\/phan-tich\/bao-cao", layMotBaoCao\]/.test(GW), true);
+    ok('nhận xét khoá theo ngày + loại (không đè nhau)', /const khoa = ngay \+ \(loai \? "_" \+ loai : ""\)/.test(GW), true);
     ok('có POST /api/phan-tich/da-kiem', /\["POST \/api\/phan-tich\/da-kiem", datDaKiem\]/.test(GW), true);
     ok('đọc dấu đã kiểm hỏng thì NỔ, không hiện lại im lặng', /khong-doc-duoc-da-kiem/.test(GW), true);
     ok('Engine mở cửa phanTich', /async phanTich\(/.test(ENG), true);

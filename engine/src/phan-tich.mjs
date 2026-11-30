@@ -156,6 +156,35 @@ function kyBaoCao(bangs, tu, den) {
   };
 }
 
+/** Gắn KỲ TRƯỚC vào kỳ báo cáo — chủ dự án chốt 30/11/2026: "báo cáo mới cần
+ *  liên kết với dữ liệu cũ để thấy tương quan kỳ trước với kỳ này". Kỳ trước
+ *  do Gateway chọn (cùng độ dài, liền trước; báo cáo tháng = tháng liền trước)
+ *  và tính bằng ĐÚNG hàm `kyBaoCao` — hai kỳ cùng một phép cộng. */
+function soVoiTruoc(nay, truoc) {
+  if (!nay) return null;
+  if (!truoc) return { ...nay, ky_truoc: null, so_voi_truoc: null };
+  const pt = (a, b) => (laSo(a) && laSo(b) && b !== 0 ? lamTron((a - b) * 100 / Math.abs(b)) : null);
+  const truocLine = new Map(truoc.theo_line.map((x) => [x.line, x]));
+  const truocNv = new Map(truoc.theo_nhan_vien.map((x) => [x.nhan_vien, x]));
+  const kem = (o, t) => ({ ...o, doanh_so_truoc: t ? t.doanh_so : null, loi_nhuan_truoc: t ? t.loi_nhuan : null,
+    vs_truoc_pt: t ? pt(o.doanh_so, t.doanh_so) : null });
+  const { theo_ngay: _bo, ...gonTruoc } = truoc;
+  return {
+    ...nay,
+    theo_line: nay.theo_line.map((o) => kem(o, truocLine.get(o.line))),
+    theo_nhan_vien: nay.theo_nhan_vien.map((o) => kem(o, truocNv.get(o.nhan_vien))),
+    ky_truoc: gonTruoc,
+    so_voi_truoc: {
+      doanh_so_pt: pt(nay.tong.doanh_so, truoc.tong.doanh_so),
+      loi_nhuan_pt: pt(nay.tong.loi_nhuan, truoc.tong.loi_nhuan),
+      quy_doi_pt: pt(nay.tong.quy_doi, truoc.tong.quy_doi),
+      so_don_pt: pt(nay.tong.so_don, truoc.tong.so_don),
+      doanh_so_tb_ngay_pt: pt(nay.tong.doanh_so_tb_ngay, truoc.tong.doanh_so_tb_ngay),
+      ty_suat_truoc_pt: truoc.tong.ty_suat_pt,
+    },
+  };
+}
+
 /** Báo cáo phân tích của MỘT kỳ.
  *
  *  `bang` — bảng đơn đã dựng trọn của tab [Tổng hợp] (mọi line).
@@ -335,6 +364,8 @@ export function phanTich(bang, tuyChon) {
     },
     chua_co_gia: { so_dong: so(tg.chua_co_gia) || 0, theo_ly_do: tg.theo_ly_do || {} },
     cho_duyet: tc.cho_duyet || null,
-    ky_bao_cao: kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu, tc.den),
+    ky_bao_cao: soVoiTruoc(
+      kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu, tc.den),
+      kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu_truoc, tc.den_truoc)),
   };
 }
