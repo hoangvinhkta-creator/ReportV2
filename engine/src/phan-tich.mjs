@@ -167,6 +167,7 @@ export function phanTich(bang, tuyChon) {
   const dk = tc.da_kiem && typeof tc.da_kiem === "object" ? tc.da_kiem : {};
   const daAn = { dong_am: 0, ty_suat_cao: 0 };
   const traLai = { so_dong: 0, loi_nhuan: 0 };
+  const thuHoiChuaKhop = [];
 
   const nhanVien = new Map(), nganh = new Map(), hang = new Map(), matHang = new Map();
   const dongAm = [], tySuatCao = [];
@@ -197,7 +198,11 @@ export function phanTich(bang, tuyChon) {
         if (!mh.ma && (d.ma_hien || d.ma_bang_gia)) mh.ma = d.ma_hien || d.ma_bang_gia;
 
         const ln = so(d.loi_nhuan);
-        const anDi = daKiem(dk, d);
+        /* Phiếu thu hồi chưa truy ra dòng gốc (30/11/2026, `btl.mjs`): dòng về
+           0 nên không lỗ, nhưng doanh số đơn gốc CHƯA bị trừ — phải nói ra. */
+        if (d.la_thu_hoi && d.btl_trang_thai !== "khop")
+          thuHoiChuaKhop.push({ ...tomDong(ng, don, d), don_goc: d.btl_doi_ct || null, ly_do: d.btl_trang_thai });
+                const anDi = daKiem(dk, d);
         /* Hàng trả lại KHÔNG vào danh sách âm — chủ dự án chốt 29/11/2026: nó
            là phần bù trừ của đơn gốc (lợi nhuận = −lãi đơn gốc, `btl.mjs`),
            không phải một lần bán làm âm doanh số. Chỉ đếm riêng. */
@@ -312,6 +317,7 @@ export function phanTich(bang, tuyChon) {
       dong_am_tong: { so_dong: dongAm.length, loi_nhuan: lamTron(dongAm.reduce((s, x) => s + (x.loi_nhuan || 0), 0)), theo_loai: amTheoLoai },
       chiet_khau: chietKhau,
       tra_lai: traLai,
+      thu_hoi_chua_khop: thuHoiChuaKhop,
       ty_suat_cao: tySuatCao.slice(0, TRAN_DS),
       ty_suat_cao_tong: { so_dong: tySuatCao.length, lai_vuot: lamTron(tySuatCao.reduce((s, x) => s + x.lai_vuot, 0)) },
     },

@@ -332,6 +332,40 @@ const GOC = path.resolve(__dirname, '..');
 
   /* ─────────── 9. Không có BTL thì không đổi gì ─────────── */
 
+  console.log('\n8b) Phiếu thu hồi đơn sàn (chốt 30/11/2026): gốc + thu hồi = 0, tới đồng');
+  {
+    const k = ky([
+      { ngay: '2026-11-10', ct: 'BH79011', ten: 'Máy sấy bơm nhiệt Electrolux 8 kg EDH803J5WCR', dg: 15180000, ds: 15180000, nv: 'Đức Hiệp' },
+      { ngay: '2026-11-10', ct: 'BH79011', ten: 'Giá treo Tivi', dg: 100000, ds: 100000, nv: 'Đức Hiệp' },
+      { ngay: '2026-11-22', ct: 'BH79500', ten: 'Tới thu hồi BH79011 máy sấy EDH803J5WC-R', dg: 0, ds: 0, nv: 'Minh Tâm' },
+      { ngay: '2026-11-23', ct: 'BH79501', ten: 'Tới thu hồi BH70000 máy giặt', dg: 0, ds: 0, nv: 'Minh Tâm' },
+      { ngay: '2026-11-23', ct: 'BH79502', ten: 'Máy lọc nước Kangaroo BH1234', dg: 3000000, ds: 3000000, nv: 'Minh Tâm' },
+    ]);
+    ok('nhận số chứng từ trong tên (biên từ)', B.soCtThuHoi('Tới thu hồi BH79011 máy sấy'), 'BH79011');
+    ok('"XBH79011" không phải số chứng từ', B.soCtThuHoi('XBH79011'), null);
+    const b = ve(k, null);
+    const goc = timTheoCt(b, 'BH79011').find((d) => /EDH/.test(d.ma_san_pham));
+    const th = timTheoCt(b, 'BH79500')[0];
+    ok('nhiều mặt hàng → khớp ĐÚNG món theo mã model (bỏ dấu gạch)', th.btl_trang_thai, 'khop');
+    ok('…trỏ về đúng dòng gốc', th.thu_hoi_goc_khoa, goc.khoa);
+    ok('dòng thu hồi tính cho NGƯỜI BÁN GỐC', th && b.ngay.some((ng) => ng.don.some((dn) => dn.so_ct === 'BH79500' && dn.nhan_vien === 'Đức Hiệp')), true);
+    ok('dòng thu hồi KHÔNG phải quà tặng', th.la_dong_0d, undefined);
+    /* Giá nhập gốc do một lớp khác điền (ở đây đặt tay như sửa tay); thu hồi
+       phải chép đúng con số ấy, không tra lại. */
+    goc.gia_nhap = 14450000; goc.nguon_gia = 'ton-kho';
+    S.apDungSuaTay(b, {});
+    ok('SL đối ứng', th.so_luong, -1);
+    ok('doanh số: gốc + thu hồi = 0', goc.tong_ban + th.tong_ban, 0);
+    ok('lợi nhuận: gốc + thu hồi = 0', goc.loi_nhuan + th.loi_nhuan, 0);
+    ok('giá nhập chép từ dòng gốc', [th.gia_nhap, th.nguon_gia], [14450000, 'ton-kho']);
+    ok('đơn gốc GIỮ NGUYÊN ở ngày bán', goc.so_luong, 1);
+    const th2 = timTheoCt(b, 'BH79501')[0];
+    ok('đơn gốc ở tháng khác → cờ, dòng về 0 (không lỗ giả)', [th2.btl_trang_thai, th2.tong_ban, th2.loi_nhuan], ['khong-thay-goc', 0, 0]);
+    const sp = timTheoCt(b, 'BH79502')[0];
+    ok('tên có "BH1234" nhưng không có chữ thu hồi, không có đơn → hàng thường', [sp.la_thu_hoi, sp.tong_ban], [undefined, 3000000]);
+    ok('bản kê đếm phiếu thu hồi', [b.tom_tat_btl.thu_hoi, b.tom_tat_btl.thu_hoi_khop], [2, 1]);
+  }
+
   console.log('\n9) Kỳ không có chứng từ BTL nào');
   {
     const b = ve(ky([

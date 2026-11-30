@@ -32,7 +32,7 @@ import { xuLySoMua, dungGiaMuaGon, chiMucGiaMua, dienGiaMua, kiemPhuSongMuaCaLuo
 
 /** Số phiên bản nghiệp vụ Engine — Gateway ghi vào nhật ký cùng mỗi kết quả
  *  khi có nghiệp vụ thật; P1 dùng nó chỉ để chứng minh dây đã nối. */
-const PHIEN_BAN = "0.20.0-phan-tich";
+const PHIEN_BAN = "0.21.0-thu-hoi";
 
 export default class extends WorkerEntrypoint {
   /* Worker nào cũng có fetch(). Của Engine thì luôn 404 — lớp chặn CUỐI,
