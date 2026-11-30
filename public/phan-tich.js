@@ -132,7 +132,7 @@
 
   /** Nhận xét AI: văn bản thuần. "#" → tiêu đề nhỏ, "- " → gạch đầu dòng. */
   function veNhanXet(cha, nx) {
-    const k = khoi(cha, "Nhận xét", (nx.may === "claude-code" ? "Claude Code" : (nx.may || "Máy"))
+    const k = khoi(cha, "Nhận xét", ({ "claude-code": "Claude Code", "claude-api": "Claude Opus 5.5 (API)", "claude-api-ant": "Claude Opus 5.5 (API)" }[nx.may] || "Máy")
       + " viết lúc " + (nx.luc ? new Date(nx.luc).toLocaleString("vi-VN") : ngayVN(nx.ngay))
       + " từ đúng số liệu bên dưới. Đọc để gợi ý, số liệu mới là gốc.");
     let ds = null;
@@ -149,6 +149,92 @@
       }
       ds = null;
       k.appendChild(el("p", "doanNx", s));
+    }
+  }
+
+  const TEN_LOAI = { tuan: "Báo cáo tuần", "dinh-ky": "Báo cáo định kỳ", thang: "Báo cáo tháng" };
+
+  /** Khối "Kỳ báo cáo" kèm so với KỲ TRƯỚC (30/11/2026) — dùng cho cả báo cáo
+   *  đang xem lẫn báo cáo cũ mở lại từ lịch sử (số chụp lúc làm báo cáo). */
+  function veKyBaoCao(o, kb) {
+    const sv = kb.so_voi_truoc, kt = kb.ky_truoc;
+    const kK = khoi(o, "Kỳ báo cáo " + ngayVN(kb.tu) + " – " + ngayVN(kb.den) + " (" + kb.so_ngay + " ngày, nghìn đ)",
+      kt ? "So với kỳ trước " + ngayVN(kt.tu) + " – " + ngayVN(kt.den) + " (" + kt.so_ngay + " ngày)." : null);
+    const h = el("div", "hangThe");
+    the(h, "Doanh số", nghin(kb.tong.doanh_so), kb.tong.so_don + " đơn · TB " + nghin(kb.tong.doanh_so_tb_ngay) + "/ngày"
+      + (sv ? " · kỳ trước " + nghin(kt.tong.doanh_so) + " (" + vs(sv.doanh_so_pt) + ")" : ""));
+    the(h, "Lợi nhuận", nghin(kb.tong.loi_nhuan), "tỉ suất " + pt(kb.tong.ty_suat_pt)
+      + (sv ? " · kỳ trước " + nghin(kt.tong.loi_nhuan) + " (" + vs(sv.loi_nhuan_pt) + "), tỉ suất " + pt(sv.ty_suat_truoc_pt) : "")
+      + (kb.tong.dong_thieu_ln ? " · " + kb.tong.dong_thieu_ln + " dòng thiếu giá" : ""));
+    the(h, "Quy đổi", nghin(kb.tong.quy_doi), sv ? "kỳ trước " + nghin(kt.tong.quy_doi) + " (" + vs(sv.quy_doi_pt) + ")" : "");
+    kK.appendChild(h);
+    const cotKy = (ten, lay) => [[ten, lay], ["Đơn", (r) => r.so_don, 1], ["Doanh số", (r) => nghin(r.doanh_so), 1],
+      ...(kt ? [["Kỳ trước", (r) => nghin(r.doanh_so_truoc), 1], ["±", (r) => vs(r.vs_truoc_pt), 1]] : []),
+      ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Tỉ suất", (r) => pt(r.ty_suat_pt), 1], ["Quy đổi", (r) => nghin(r.quy_doi), 1]];
+    bang(kK, cotKy("Line", (r) => r.line), kb.theo_line || []);
+    bang(kK, cotKy("Nhân viên", (r) => r.nhan_vien), kb.theo_nhan_vien || []);
+    if (kb.theo_ngay) bang(kK, [["Ngày", (r) => ngayVN(r.ngay)], ["Đơn", (r) => r.so_don, 1], ["Doanh số", (r) => nghin(r.doanh_so), 1],
+      ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Tỉ suất", (r) => pt(r.ty_suat_pt), 1]], kb.theo_ngay);
+  }
+
+  /* ---------- LỊCH SỬ BÁO CÁO (30/11/2026) ---------- */
+  let locLoai = "";
+  let khoiLichSu = null;
+  async function veLichSu(o) {
+    const k = khoi(o, "Lịch sử báo cáo", "Bấm một báo cáo để mở lại đúng nhận xét và số liệu lúc làm báo cáo.");
+    khoiLichSu = k;
+    const nut = el("div", "hangNut");
+    for (const [nhan, gt] of [["Tất cả", ""], ["Tuần", "tuan"], ["Định kỳ", "dinh-ky"], ["Tháng", "thang"]]) {
+      const n = el("button", "nutNho" + (locLoai === gt ? " dangChon" : ""), nhan);
+      n.type = "button";
+      n.addEventListener("click", () => { locLoai = gt; taiLai(); });
+      nut.appendChild(n);
+    }
+    k.appendChild(nut);
+    try {
+      const r = await goi("/api/phan-tich/lich-su" + (locLoai ? "?loai=" + locLoai : ""));
+      const ds = r.bao_cao || [];
+      const lk = (x) => {
+        const a = el("button", "nutLink", (TEN_LOAI[x.loai] || "Báo cáo") + (x.tu ? " " + ngayVN(x.tu) + " – " + ngayVN(x.den) : ""));
+        a.type = "button";
+        a.addEventListener("click", () => moBaoCaoCu(x.ky, x.khoa));
+        return a;
+      };
+      bang(k, [["Làm ngày", (x) => ngayVN(x.ngay) + "/" + x.ngay.slice(0, 4)], ["Báo cáo", lk],
+        ["Doanh số kỳ", (x) => nghin(x.doanh_so), 1], ["Lợi nhuận kỳ", (x) => nghin(x.loi_nhuan), 1],
+        ["Viết bởi", (x) => (x.may || "").replace("claude-api-ant", "Opus 5.5 (API)").replace("claude-api", "Opus 5.5 (API)").replace("claude-code", "Claude Code")]], ds);
+    } catch (e) {
+      k.appendChild(el("p", "canhBao", "Không tải được lịch sử: " + e.message));
+    }
+  }
+
+  async function moBaoCaoCu(kyCu, khoa) {
+    const o = $("noiDungPhanTich");
+    o.innerHTML = '<p class="dangTai">Đang mở báo cáo…</p>';
+    try {
+      const b = await goi("/api/phan-tich/bao-cao?ky=" + encodeURIComponent(kyCu) + "&khoa=" + encodeURIComponent(khoa));
+      o.innerHTML = "";
+      const quay = el("button", "nutNho", "← Về báo cáo hiện tại");
+      quay.type = "button";
+      quay.addEventListener("click", taiLai);
+      o.appendChild(quay);
+      $("tieuDePhanTich").textContent = (TEN_LOAI[b.loai] || "Báo cáo") + (b.tu ? " " + ngayVN(b.tu) + " – " + ngayVN(b.den) : "")
+        + " · làm ngày " + ngayVN(khoa.slice(0, 10));
+      veNhanXet(o, { ...b, ngay: khoa.slice(0, 10) });
+      const sl = b.so_lieu;
+      if (sl && sl.ky_bao_cao) veKyBaoCao(o, sl.ky_bao_cao);
+      if (sl && sl.tong) {
+        const t = sl.tong, kT = khoi(o, "Lũy kế tháng lúc làm báo cáo (nghìn đ)");
+        const h = el("div", "hangThe");
+        the(h, "Doanh số", nghin(t.doanh_so), (t.so_don || 0) + " đơn");
+        the(h, "Lợi nhuận", nghin(t.loi_nhuan), "tỉ suất " + pt(t.ty_suat_pt));
+        the(h, "Quy đổi / KPI", nghin(t.quy_doi) + " / " + nghin(t.kpi), "đạt " + pt(t.dat_pt) + " · dự phóng " + pt(t.du_phong_dat_pt));
+        kT.appendChild(h);
+      }
+      if (!sl) o.appendChild(el("p", "viDu", "Báo cáo này làm trước khi có tính năng lưu số liệu — chỉ còn lời nhận xét."));
+    } catch (e) {
+      o.innerHTML = "";
+      $("loiPhanTich").textContent = "Không mở được báo cáo: " + e.message;
     }
   }
 
@@ -173,25 +259,15 @@
       if (loi) o.appendChild(el("p", "canhBao", "Lưu ý: " + cau + " (" + loi + ")."));
     }
 
+    const nhay = el("button", "nutNho", "📚 Lịch sử báo cáo ↓");
+    nhay.type = "button";
+    nhay.addEventListener("click", () => { if (khoiLichSu) khoiLichSu.scrollIntoView({ behavior: "smooth" }); });
+    o.appendChild(nhay);
     if (d.nhan_xet && d.nhan_xet.noi_dung) veNhanXet(o, d.nhan_xet);
     else o.appendChild(el("p", "viDu", "Chưa có lời nhận xét của Claude Code cho tháng này — lượt 10h00 trên máy Mac sẽ viết."));
 
-    /* Kỳ báo cáo (CN: tuần; T3/T5: từ lần báo cáo trước) */
-    const kb = d.ky_bao_cao;
-    if (kb) {
-      const kK = khoi(o, "Kỳ báo cáo " + ngayVN(kb.tu) + " – " + ngayVN(kb.den) + " (" + kb.so_ngay + " ngày, nghìn đ)");
-      const h = el("div", "hangThe");
-      the(h, "Doanh số", nghin(kb.tong.doanh_so), kb.tong.so_don + " đơn · TB " + nghin(kb.tong.doanh_so_tb_ngay) + "/ngày");
-      the(h, "Lợi nhuận", nghin(kb.tong.loi_nhuan), "tỉ suất " + pt(kb.tong.ty_suat_pt)
-        + (kb.tong.dong_thieu_ln ? " · " + kb.tong.dong_thieu_ln + " dòng thiếu giá" : ""));
-      the(h, "Quy đổi", nghin(kb.tong.quy_doi), "");
-      kK.appendChild(h);
-      const cotKy = (ten, lay) => [[ten, lay], ["Đơn", (r) => r.so_don, 1], ["Doanh số", (r) => nghin(r.doanh_so), 1],
-        ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Tỉ suất", (r) => pt(r.ty_suat_pt), 1], ["Quy đổi", (r) => nghin(r.quy_doi), 1]];
-      bang(kK, cotKy("Line", (r) => r.line), kb.theo_line || []);
-      bang(kK, cotKy("Nhân viên", (r) => r.nhan_vien), kb.theo_nhan_vien || []);
-      bang(kK, cotKy("Ngày", (r) => ngayVN(r.ngay)), kb.theo_ngay || []);
-    }
+    /* Kỳ báo cáo (CN: tuần; T3/T5: từ lần báo cáo trước; mùng 3: tháng) */
+    if (d.ky_bao_cao) veKyBaoCao(o, d.ky_bao_cao);
 
     /* Tổng quan */
     const t = d.tong || {};
@@ -288,6 +364,7 @@
     if (d.chua_co_gia && d.chua_co_gia.so_dong) {
       o.appendChild(el("p", "viDu", "Còn " + d.chua_co_gia.so_dong + " dòng chưa có giá nhập — lợi nhuận của chúng chưa tính vào các con số trên."));
     }
+    veLichSu(o);
   }
 
   async function taiLai() {
