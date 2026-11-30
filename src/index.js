@@ -3,7 +3,7 @@ import { docDb, docDbNong, ghiDb, vaDb, xoaDb } from './firebase.js';
 import { docDonCrm, LoiCrm } from './crm.js';
 import { phanTichLink, daySangTab, dinhDangCot, LoiSheet } from './sheet.js';
 import {
-  docNguonTracking, docMaBangGia, ghiPhanLoai, cauLoiPhanLoai, docMinNgay, LoiTracking,
+  docNguonTracking, docMaBangGia, ghiPhanLoai, cauLoiPhanLoai, docMinNgay, LoiTracking, docKinhDoanh, docMinLichSu
 } from './tracking.js';
 
 /**
@@ -2981,9 +2981,37 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
       catch (e) { loi_mua_vu = (loi_mua_vu ? loi_mua_vu + "; " : "") + kyMv + ": " + ((e && e.message) || e); }
     }
   }
+  /* PHƯƠNG ÁN BÁN (30/11/2026): tồn kho + Min NCC + B2B của Tracking, lịch sử
+     Min, và số bán 60 ngày. Hỏng phần nào thì báo cáo vẫn ra, chỉ thiếu mục
+     này — và `loi_ban_hang` nói ra, không im lặng. */
+  let kinh_doanh = null, min_lich_su = null, loi_ban_hang = null;
+  const bang_60 = [];
+  try {
+    kinh_doanh = await docKinhDoanh(env);
+    const denBh = laNgayISO(den) ? den : homQua;
+    const tu60 = new Date(Date.parse(denBh) - 59 * 86400000).toISOString().slice(0, 7);
+    const daCo = new Set([ky, ...thangThem]);
+    for (let k = tu60; k < ky; k = kySau(k)) {
+      if (daCo.has(k)) continue;
+      bang_60.push((await dungBangDonHang(env, k, null, rid)).bang);
+      daCo.add(k);
+    }
+    /* Lịch sử Min cho mã đang tồn, đang chào B2B, hoặc vừa bán — tối đa 300. */
+    const ban = new Map();
+    for (const b of [kq.bang, ...bang_them, ...bang_60]) for (const n of b.ngay || []) for (const dn of n.don || [])
+      for (const d of dn.dong || []) if (d.ma_bang_gia) ban.set(d.ma_bang_gia, (ban.get(d.ma_bang_gia) || 0) + (Number(d.tong_ban) || 0));
+    const uuTien = Object.entries(kinh_doanh).map(([m, x]) => [m,
+      (x.ton_sl > 0 ? (x.gia_ton || 1) * x.ton_sl : 0) + (x.co_b2b ? 1e9 : 0) + (ban.get(m) || 0)])
+      .filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 300).map(([m]) => m);
+    min_lich_su = uuTien.length ? await docMinLichSu(env, uuTien) : {};
+  } catch (e) {
+    loi_ban_hang = (e && (e.ly || e.message)) || String(e);
+    kinh_doanh = null;
+  }
   let pt;
   try {
     pt = await env.REPORT_ENGINE.phanTich(kq.bang, { ky, hom_nay: homNay, cho_duyet: ra.dem, bang_mua_vu,
+      kinh_doanh, min_lich_su, bang_60, ngay_cuoi: homQua,
       da_kiem: dk.val || {}, tu: laNgayISO(tu) ? tu : null, den: laNgayISO(den) ? den : null, bang_them,
       tu_truoc: tuTruoc, den_truoc: denTruoc });
   } catch (e) {
@@ -2991,7 +3019,7 @@ const layPhanTich = boc(true, async ({ request, env, rid }) => {
   }
   nhatKy({ rid, duong: "/api/phan-tich", ky, tu, den, dong_am: pt.co.dong_am_tong.so_dong,
            ty_suat_cao: pt.co.ty_suat_cao_tong.so_dong });
-  return { ...pt, nhan_xet, loi_nhan_xet, loi_mua_vu,
+  return { ...pt, nhan_xet, loi_nhan_xet, loi_mua_vu, loi_ban_hang,
     loi_nguon_crm: kq.loi_nguon_crm || null, loi_nguon_kpi: kq.loi_nguon_kpi || null };
 });
 
