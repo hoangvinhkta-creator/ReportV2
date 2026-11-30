@@ -35,6 +35,9 @@
  * không được mở cửa sau bằng một bản báo cáo (CLAUDE.md).
  */
 
+import { phuongAnBan } from "./ban-hang.mjs";
+
+
 /** Ngưỡng "cao bất thường" — bội số của hệ số quy đổi. Chủ dự án chốt. */
 export const BOI_TY_SUAT_CAO = 1.3;
 
@@ -431,6 +434,11 @@ export function phanTich(bang, tuyChon) {
     chua_co_gia: { so_dong: so(tg.chua_co_gia) || 0, theo_ly_do: tg.theo_ly_do || {} },
     cho_duyet: tc.cho_duyet || null,
     mua_vu: muaVu(tc.bang_mua_vu),
+    /* Phương án bán (30/11/2026, `ban-hang.mjs`): chỉ khi Gateway đọc được dữ
+       liệu kinh doanh của Tracking; không có thì `null` và Gateway nói lý do. */
+    ban_hang: tc.kinh_doanh ? phuongAnBan(tc.kinh_doanh, tc.min_lich_su,
+      [bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : []), ...(Array.isArray(tc.bang_60) ? tc.bang_60 : [])],
+      tc.bang_mua_vu, tc.den || tc.ngay_cuoi || homNay) : null,
     ky_bao_cao: soVoiNamTruoc(soVoiTruoc(
       kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu, tc.den),
       kyBaoCao([bang, ...(Array.isArray(tc.bang_them) ? tc.bang_them : [])], tc.tu_truoc, tc.den_truoc)),

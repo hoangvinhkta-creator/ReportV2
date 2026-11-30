@@ -280,3 +280,58 @@ export async function docMinNgay(env, ky, dsMa) {
   _demMin.set(ky, { luc: Date.now(), soMa: ma.length, than: ra });
   return ra;
 }
+
+/* ═════════ DỮ LIỆU KINH DOANH CHO BÁO CÁO PHÂN TÍCH (30/11/2026) ═════════
+ *
+ * Chủ dự án duyệt: báo cáo đọc TỒN KHO, MIN NCC và BẢNG CHÀO B2B của Tracking
+ * để đề xuất phương án bán. Hai đường mới bên Tracking (`/api/xuat/kinh_doanh`,
+ * `/api/xuat-min-lich-su`), cùng khoá `X-Report-Key`, chỉ đọc.
+ *
+ * Danh sách TRẮNG ở đây nữa, vì cùng lý do `docMaBangGia`: hợp đồng là của
+ * repo kia và có thể nới ra mà bên này không hay. Quy đổi NGHÌN → ĐỒNG ở đúng
+ * một chỗ này. */
+const nghinRaDong = (v) => (typeof v === "number" && isFinite(v) && v > 0 ? Math.round(v * 1000) : null);
+
+export async function docKinhDoanh(env) {
+  const r = await goiTracking(env, "/api/xuat/kinh_doanh");
+  if (!laObj(r) || !laObj(r.ma)) throw new LoiTracking("kinh-doanh-sai-hinh");
+  if (r.don_vi !== "nghin") throw new LoiTracking("kinh-doanh-sai-don-vi");
+  const ra = {};
+  for (const [k, x] of Object.entries(r.ma)) {
+    if (!laObj(x)) continue;
+    ra[k] = {
+      ten: typeof x.ten === "string" ? x.ten : k,
+      nganh: typeof x.nganh === "string" ? x.nganh : null,
+      hang: typeof x.hang === "string" ? x.hang : null,
+      ton_sl: typeof x.ton_sl === "number" && isFinite(x.ton_sl) ? x.ton_sl : null,
+      gia_ton: nghinRaDong(x.gia_ton),
+      gia_chot: nghinRaDong(x.gia_chot),
+      min: nghinRaDong(x.min),
+      min_ncc: nghinRaDong(x.min_ncc),
+      ncc_re: typeof x.ncc_re === "string" ? x.ncc_re : null,
+      gia_chao: laObj(x.b2b) ? nghinRaDong(x.b2b.gia_chao) : null,
+      gia_thuc_nhap: laObj(x.b2b) ? nghinRaDong(x.b2b.gia_thuc_nhap) : null,
+      co_b2b: laObj(x.b2b),
+    };
+  }
+  return ra;
+}
+
+/** Lịch sử Min (mốc đổi) cho một tập mã, gọi từng trang 100 mã. */
+export async function docMinLichSu(env, dsMa) {
+  const ds = [...new Set(dsMa)].sort();
+  const ra = {};
+  for (let i = 0; i < ds.length; i += 100) {
+    const r = await goiTracking(env, "/api/xuat-min-lich-su", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ product_codes: ds.slice(i, i + 100) }),
+    });
+    if (!laObj(r) || !laObj(r.ls) || r.don_vi !== "nghin") throw new LoiTracking("min-lich-su-sai-hinh");
+    for (const [k, mocs] of Object.entries(r.ls)) {
+      if (!Array.isArray(mocs)) continue;
+      ra[k] = mocs.filter((m) => Array.isArray(m) && typeof m[0] === "string")
+        .map((m) => [m[0], nghinRaDong(m[1]), nghinRaDong(m[2])]);
+    }
+  }
+  return ra;
+}

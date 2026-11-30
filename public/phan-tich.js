@@ -180,6 +180,34 @@
       ["Lợi nhuận", (r) => nghin(r.loi_nhuan), 1], ["Tỉ suất", (r) => pt(r.ty_suat_pt), 1]], kb.theo_ngay);
   }
 
+  const TEN_TH = {
+    can_nhac_cat_lo: ["Cân nhắc bán theo thị trường (cắt lỗ) để xoay vốn", "Thị trường đang bán rẻ hơn giá tồn của mình, và hàng tồn chậm hoặc giá đang trượt."],
+    ton_cham: ["Tồn chậm — cần đẩy", "Theo tốc độ bán 60 ngày, số tồn đủ bán hơn 60 ngày (hoặc không bán chiếc nào)."],
+    thi_truong_len: ["Thị trường đang lên giá — xem lại giá bán/chào", "Min hôm nay cao hơn 30 ngày trước."],
+    chao_cao_hon_thi_truong: ["Giá chào B2B cao hơn chỗ rẻ nhất thị trường", "Khách buôn mua chỗ khác rẻ hơn — có thể đang mất đơn."],
+    chao_thap_hon_thi_truong: ["Giá chào B2B thấp hơn chỗ rẻ nhất thị trường", "Có thể đang để rơi lãi."],
+    gia_tot_can_nhac_nhap: ["Giá đang tốt hẳn — cân nhắc nhập/trữ", "Min NCC thấp hơn mức thường thấy, và mã có cầu (bán 60 ngày hoặc mùa vụ năm trước)."],
+    sap_het: ["Bán nhanh, sắp hết hàng", "Số tồn đủ bán dưới 10 ngày."],
+  };
+  function veBanHang(o, bh) {
+    const t = bh.tong || {};
+    const k = khoi(o, "Phương án bán — tồn kho, giá thị trường, bảng chào B2B (nghìn đ)",
+      "Dữ liệu tồn, Min NCC, giá chào B2B từ Tracking; tốc độ bán 60 ngày tới " + ngayVN(bh.den) + ". "
+      + (t.so_ma_ton || 0) + " mã đang tồn, giá trị tồn " + nghin(t.gia_tri_ton) + ". Tín hiệu là gợi ý để xem xét, không phải lệnh.");
+    const cot = [["Mã", (r) => r.ma], ["Hàng", (r) => r.ten], ["Tồn", (r) => r.ton_sl, 1], ["Giá tồn", (r) => nghin(r.gia_ton), 1],
+      ["Min NCC", (r) => nghin(r.min_ncc) + (r.ncc_re ? " (" + r.ncc_re + ")" : ""), 1], ["Chào B2B", (r) => nghin(r.gia_chao), 1],
+      ["Bán 30/60 ngày", (r) => r.ban_sl_30 + " / " + r.ban_sl_60, 1], ["Đủ bán (ngày)", (r) => (r.ngay_ton === null ? "∞" : r.ngay_ton), 1],
+      ["Min 30 ngày trước", (r) => nghin(r.min_30_ngay_truoc) + (r.bien_dong_30_pt !== null ? " (" + vs(r.bien_dong_30_pt) + ")" : ""), 1],
+      ["Mùa vụ năm trước", (r) => r.ban_sl_mua_vu_nam_truoc || "", 1]];
+    for (const [khoa, [ten, giai]] of Object.entries(TEN_TH)) {
+      const ds = (bh.tin_hieu || {})[khoa] || [];
+      if (!ds.length) continue;
+      k.appendChild(el("h4", "tieuDeNx", ten + " — " + ds.length + " mã"));
+      k.appendChild(el("p", "viDu", giai));
+      bang(k, khoa === "can_nhac_cat_lo" ? [...cot, ["Lỗ nếu bán theo TT", (r) => nghin(r.lo_neu_ban_theo_thi_truong), 1]] : cot, ds);
+    }
+  }
+
   function veTatCa(d) {
     const o = $("noiDungPhanTich");
     o.innerHTML = "";
@@ -277,6 +305,10 @@
       ["Tỉ suất / ngưỡng", (r) => pt(r.ty_suat_pt) + " / " + pt(r.nguong_pt), 1], ["Lãi vượt", (r) => nghin(r.lai_vuot), 1],
       ["Ghi chú", (r) => (r.don_co_chiet_khau ? "đơn có chiết khấu, tỉ suất cả đơn " + pt(r.ty_suat_don_pt) : "")],
     ], am.ty_suat_cao || []);
+
+    /* Phương án bán — tồn kho, thị trường, B2B (30/11/2026, `ban-hang.mjs`) */
+    if (d.ban_hang) veBanHang(o, d.ban_hang);
+    else if (d.loi_ban_hang) o.appendChild(el("p", "canhBao", "Chưa có mục Phương án bán: chưa đọc được tồn kho/giá thị trường từ Tracking (" + d.loi_ban_hang + ")."));
 
     /* Nhân viên */
     const kNv = khoi(o, "Theo nhân viên (nghìn đ)");
@@ -480,6 +512,15 @@
     sheet("Hãng", ["Hãng", ...cotGop], (d.theo_hang || []).map((r) => [r.hang, ...hangGop(r)]));
     sheet("Mặt hàng", ["Mặt hàng", "Mã", ...cotGop, "Giá bán BQ", "Giá nhập BQ"],
       (d.mat_hang_top || []).map((r) => [r.ten, sv(r.ma), ...hangGop(r), sv(r.gia_ban_tb), sv(r.gia_nhap_tb)]));
+    if (d.ban_hang) {
+      const bh = d.ban_hang;
+      sheet("Phương án bán", ["Mã", "Hàng", "Ngành", "Hãng", "Tồn", "Giá tồn", "Giá trị tồn", "Min NCC", "NCC rẻ nhất", "Giá chào B2B",
+        "Bán 30 ngày", "Bán 60 ngày", "Bán Nội thành 60 ngày", "Đủ bán (ngày)", "Min 30 ngày trước", "Biến động (%)",
+        "Min thấp nhất LS", "Min trung vị LS", "Mùa vụ năm trước", "Tỉ suất 60 ngày (%)", "Tín hiệu"],
+        (bh.bang || []).map((r) => [r.ma, r.ten, sv(r.nganh), sv(r.hang), sv(r.ton_sl), sv(r.gia_ton), sv(r.gia_tri_ton), sv(r.min_ncc), sv(r.ncc_re),
+          sv(r.gia_chao), sv(r.ban_sl_30), sv(r.ban_sl_60), sv(r.ban_noi_thanh_60), sv(r.ngay_ton), sv(r.min_30_ngay_truoc), sv(r.bien_dong_30_pt),
+          sv(r.min_thap_nhat_ls), sv(r.min_trung_vi_ls), sv(r.ban_sl_mua_vu_nam_truoc), sv(r.ty_suat_60_pt), (r.tin_hieu || []).join(", ")]));
+    }
     sheet("Theo ngày", ["Ngày", "Đơn", "Doanh số", "Lợi nhuận"], (d.theo_ngay || []).map((r) => [r.ngay, sv(r.so_don), sv(r.doanh_so), sv(r.loi_nhuan)]));
     const ten = (d.tieu_de || ("Số liệu " + (d.ky || ""))).replace(/[\/–·]/g, "-").replace(/[^\p{L}\p{N} ._-]/gu, "").replace(/\s+/g, " ").trim();
     window.GhiXlsx.taiVeNhieu(s, ten + ".xlsx");

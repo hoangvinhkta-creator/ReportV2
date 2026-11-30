@@ -197,7 +197,12 @@ ghi số đơn gốc (`Tới thu hồi BH79011 …`) → xử như dòng trả h
 có giá vốn từ 500.000 đ (`can_soi_lo`, `sua-tay.mjs`); cờ tỉ suất cao thêm
 điều kiện lãi vượt > 1.000.000 đ. Mỗi báo cáo có KỲ TRƯỚC để so (cùng độ dài liền trước; báo cáo tháng = tháng
 liền trước) và được lưu cùng số liệu chụp lúc làm (`bc/quyetdinh/phan-tich/
-<kỳ>/<ngày>_<loại>`), tra lại được ở "Lịch sử báo cáo". Lịch báo cáo: sáng Chủ nhật (7 ngày tới hôm
+<kỳ>/<ngày>_<loại>`), tra lại được ở "Lịch sử báo cáo". Phương án bán (30/11/2026, `ban-hang.mjs`): báo cáo đọc tồn kho, Min NCC,
+bảng chào B2B và lịch sử Min của Tracking (`/api/xuat/kinh_doanh`,
+`/api/xuat-min-lich-su`, chỉ đọc) ghép với số bán 60 ngày và mùa vụ — tín
+hiệu tồn chậm, cân nhắc cắt lỗ theo thị trường, thị trường lên, giá chào lệch
+thị trường, giá tốt cân nhắc nhập, sắp hết. Là gợi ý, không phải khuôn ép.
+Lịch báo cáo: sáng Chủ nhật (7 ngày tới hôm
 qua) và sáng thứ Ba, thứ Năm (từ ngày báo cáo gần nhất tới hôm qua).
 
 Nguồn hỏng thì BÁO LỖI, không bao giờ trả rỗng. Một sự cố mạng không được
