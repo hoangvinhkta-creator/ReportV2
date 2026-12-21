@@ -78,7 +78,7 @@ export const BANG_LINE_HAT_GIONG = {
      một line đứt quãng hay mới xuất hiện, không phải đi hỏi lại. */
   ghi_chu: {
     "Nội thành": "Kênh do 4 người phụ trách; Lê Văn Quân đã nghỉ.",
-    "Fanpage": "Tống Khánh Linh đã nghỉ; từ 09/2026 người mới ghi tên là 'FANPAGE 0327339229'.",
+    "Fanpage": "Tống Khánh Linh đã nghỉ; từ 09/2026 người mới ghi tên là 'FANPAGE 0327339229', từ 12/2026 đổi số thành 'FANPAGE 0865909033'. Mọi tên bắt đầu bằng 'FANPAGE' tự vào line này.",
     "Shopee": "Tên trên sổ là 'SHOPEE 0865111033'; chỉ bắt đầu có dòng từ 09/2026.",
     [LINE_KHAC]: "Năm tên nhỏ chủ dự án chốt để lại đây (kể cả dòng sổ trống ô nhân viên), cộng mọi tên mới chưa ai xếp line.",
   },
@@ -111,6 +111,10 @@ export const BANG_LINE_HAT_GIONG = {
        `chua_xep` đã kêu đủ cả hai tên, không có đồng nào tan biến im lặng. */
     "Tống Khánh Linh 0865111033": "Fanpage",
     "FANPAGE 0327339229": "Fanpage",
+    /* Cùng nhân viên Fanpage, đổi số từ 12/2026. Không khai thì `timLine`
+       vẫn xếp đúng nhờ đầu tên "FANPAGE"; khai tường minh để bảng đọc bằng
+       mắt kể đủ người của line. */
+    "FANPAGE 0865909033": "Fanpage",
 
     /* Shopee: khai sẵn tên sẽ xuất hiện trên sổ từ 09/2026. Chưa có dòng nào
        — line vẫn tồn tại và hiện ra với số 0, vì `thu_tu` là danh sách khai
@@ -178,9 +182,50 @@ export function kiemBangLine(bang) {
  *  một nhân viên mới vào mà không ai khai line sẽ lặng lẽ tan vào "Khác" và
  *  doanh số của họ biến mất khỏi mọi line thật. */
 export function xepLine(khoaNv, bang) {
+  return timLine(khoaNv, bang) || LINE_KHAC;
+}
+
+/** Chuẩn hoá để so tên line với đầu tên nhân viên: NFC (sổ MISA và bảng gõ
+ *  tay có thể khác dạng dấu), HOA (sổ in "FANPAGE", bảng khai "Fanpage"),
+ *  gộp khoảng trắng. */
+const chuanTen = s => String(s).normalize("NFC").toUpperCase().replace(/\s+/g, " ").trim();
+
+/** Tìm line của một khoá nhân viên; `null` nghĩa là CHƯA XẾP được — bên gọi
+ *  dồn về Khác và kể vào `chua_xep`.
+ *
+ *  Hai cách, theo đúng thứ tự:
+ *    1. `cua_ten` khai tay, tra NGUYÊN CHUỖI — quyết định của người luôn
+ *       thắng, kể cả khi đầu tên trùng một line khác.
+ *    2. Tên nhân viên BẮT ĐẦU BẰNG ĐÚNG tên một line, trọn từ, không phân
+ *       biệt hoa/thường: `"FANPAGE 0865909033"` → "Fanpage".
+ *
+ *  Vì sao có cách 2 (gặp thật 20/12/2026): nhân viên Fanpage đổi số, sổ đổi
+ *  từ `FANPAGE 0327339229` sang `FANPAGE 0865909033`, và vì bảng chỉ khai số
+ *  cũ nên cả doanh số Fanpage rơi sang "Khác". Tài khoản kênh trên MISA đặt
+ *  tên theo dạng "<tên line> <hotline>" — phần tên line bền, phần số thì
+ *  không. Chủ dự án yêu cầu số đổi mà doanh số vẫn vào đúng line.
+ *
+ *  Biên TỪ, không chuỗi con: sau tên line phải là hết chuỗi hoặc một ký tự
+ *  không phải chữ ("FANPAGE 0…", "Miền Bắc 0865~…"), để "Fanpagexyz" hay
+ *  "Tân Ánh" không lọt vào. Line hứng "Khác" không dự phần — nó là chỗ rơi,
+ *  không phải tên kênh. Hai line cùng khớp thì lấy tên DÀI hơn (cụ thể hơn). */
+export function timLine(khoaNv, bang) {
   const m = bang && bang.cua_ten;
-  const line = m ? m[khoaNv] : undefined;
-  return typeof line === "string" && line ? line : LINE_KHAC;
+  const khai = m ? m[khoaNv] : undefined;
+  if (typeof khai === "string" && khai) return khai;
+
+  const thuTu = bang && Array.isArray(bang.thu_tu) ? bang.thu_tu : [];
+  const ten = chuanTen(khoaNv || "");
+  let tot = null, dai = 0;
+  for (const line of thuTu) {
+    if (typeof line !== "string" || line === LINE_KHAC) continue;
+    const l = chuanTen(line);
+    if (!l || !ten.startsWith(l)) continue;
+    const sau = ten.slice(l.length, l.length + 1);
+    if (sau && /[\p{L}\p{M}]/u.test(sau)) continue;
+    if (l.length > dai) { tot = line; dai = l.length; }
+  }
+  return tot;
 }
 
 /* ─────────────── Gộp theo line ─────────────── */
@@ -230,7 +275,7 @@ export function gopTheoLine(cayKy, bang) {
       if (!theoNgay || typeof theoNgay !== "object") continue;
 
       const tenLine = xepLine(nv, bang);
-      const daKhai = !!(bang.cua_ten && bang.cua_ten[nv]);
+      const daKhai = timLine(nv, bang) !== null;
       const L = line[tenLine] || (line[tenLine] = { doanh_so: 0, so_don: 0, thang: {}, nguon: {} });
 
       let ds = 0, don = 0;
