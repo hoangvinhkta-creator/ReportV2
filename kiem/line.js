@@ -47,6 +47,31 @@ console.log('\n1) Xếp một tên vào line; tên chưa khai về "Khác"');
      L.DUONG_BANG_LINE, 'bc/quyetdinh/line');
 }
 
+console.log('\n1b) Tên bắt đầu bằng ĐÚNG tên line → vào line đó, dù chưa khai (đổi số điện thoại)');
+{
+  /* Gặp thật 20/12/2026: nhân viên Fanpage đổi số, sổ ghi "FANPAGE 0865909033"
+     thay cho "FANPAGE 0327339229" và cả doanh số Fanpage rơi sang Khác. */
+  ok('FANPAGE + số mới chưa khai → Fanpage', L.xepLine('FANPAGE 0865909033', BANG), 'Fanpage');
+  ok('chữ thường cũng vậy', L.xepLine('fanpage 0900000000', BANG), 'Fanpage');
+  ok('tên line nhiều từ', L.xepLine('NỘI THÀNH 0911', BANG), 'Nội thành');
+  ok('tên line đứng một mình', L.xepLine('Shopee', BANG), 'Shopee');
+  ok('ngăn bằng dấu gạch', L.xepLine('Shopee-0865', BANG), 'Shopee');
+  /* Biên TỪ: chữ dính liền sau tên line là một tên khác, không phải line. */
+  ok('"Fanpagexyz" KHÔNG khớp', L.xepLine('Fanpagexyz 0123', BANG), L.LINE_KHAC);
+  ok('tên line nằm GIỮA tên KHÔNG khớp', L.xepLine('Chị Lan Fanpage 0123', BANG), L.LINE_KHAC);
+  ok('"Khác" không phải tên kênh để khớp đầu', L.xepLine('Khác 0123', BANG), L.LINE_KHAC);
+  /* Khai tay luôn thắng luật đầu tên. */
+  const B2 = { ...BANG, cua_ten: { ...BANG.cua_ten, 'Fanpage 0999': 'Nội thành' } };
+  ok('khai tay thắng đầu tên', L.xepLine('Fanpage 0999', B2), 'Nội thành');
+  /* Xếp được nhờ đầu tên thì KHÔNG kể vào chua_xep — đó là tên đã có chỗ. */
+  const r = L.gopTheoLine(cay({ '2026-12': { 'FANPAGE 0865909033': { '2026-12-20': [900, 2] } } }), BANG);
+  ok('doanh số vào Fanpage', r.line.Fanpage.doanh_so, 900);
+  ok('và không bị kể là chưa xếp', r.chua_xep, []);
+  ok('nguon vẫn kể đúng tên trên sổ', Object.keys(r.line.Fanpage.nguon), ['FANPAGE 0865909033']);
+  const n = L.gopLineTheoNgay(cay({ '2026-12': { 'FANPAGE 0865909033': { '2026-12-20': [900, 2] } } }), BANG);
+  ok('gộp theo ngày cũng vào Fanpage', n.tong.Fanpage, 900);
+}
+
 console.log('\n2) Bảng line sai thì NỔ, không trả bảng thiếu line');
 {
   ok('bảng đúng: không vấn đề gì', L.kiemBangLine(BANG), []);
@@ -177,8 +202,8 @@ console.log('\n7) Bảng hạt giống thật — 10 line chủ dự án chốt 
      việc phân biệt đó, cố ý). Hai bài này canh nhau: ai hạ chữ thường lại
      thì đỏ ngay. */
   const fanpage = Object.entries(B.cua_ten).filter(([, l]) => l === 'Fanpage').map(([t]) => t);
-  ok('Fanpage có cả người cũ và tên người mới 09/2026 (viết HOA như sổ ghi)', fanpage.sort(),
-     ['FANPAGE 0327339229', 'Tống Khánh Linh 0865111033']);
+  ok('Fanpage có người cũ, tên 09/2026 và số mới 12/2026 (viết HOA như sổ ghi)', fanpage.sort(),
+     ['FANPAGE 0327339229', 'FANPAGE 0865909033', 'Tống Khánh Linh 0865111033']);
 
   /* Shopee: tên nhân viên đã khai SẴN, viết HOA đúng như sổ 09/2026 in ra,
      nhưng chưa có dòng nào trên sổ tới 08/2026. Line vẫn phải hiện ra — đó là
